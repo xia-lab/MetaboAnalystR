@@ -602,7 +602,7 @@ PerformDRFit <- function(mSetObj=NA, ncpus=4){
                        return(tmp);
                      }
                    };
-  if (ncpus != 1)
+  if (ncpus != 1 && .Platform$OS.type != "windows")
   {
     clus <- parallel::makeCluster(ncpus, type = "FORK")
     res <- parallel::parLapply(clus, 1:nselect, my.fitoneitem)
@@ -1067,7 +1067,7 @@ PerformBMDCalc <- function(mSetObj=NA, ncpus=4){
   
   # Loop on items
   # parallel or sequential computation
-  if (ncpus != 1)
+  if (ncpus != 1 && .Platform$OS.type != "windows")
   {
     clus <- parallel::makeCluster(ncpus, type = "FORK")
     res <- parallel::parSapply(clus, 1:nselect, bmdoneitem)

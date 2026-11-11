@@ -987,9 +987,12 @@ GetColorSchema <- function(my.cls, grayscale=F, col.vec=get0("colVec")){
 #'License: MIT
 #'
 RemoveFolder<-function(folderName){
-  a<-system(paste("rm",  "-r", folderName), intern=T);
-  if(!length(a)>0){
-    AddErrMsg(paste("Could not remove file -", folderName));
+  if(!dir.exists(folderName) && !file.exists(folderName)){
+    return(1);  # nothing to remove
+  }
+  unlink(folderName, recursive=TRUE, force=TRUE);
+  if(dir.exists(folderName) || file.exists(folderName)){
+    AddErrMsg(paste("Could not remove folder -", folderName));
     return (0);
   }
   return(1);
