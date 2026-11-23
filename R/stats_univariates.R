@@ -741,16 +741,21 @@ DrawTT <- function(pd, imgName, format="png", dpi=default.dpi, width=NA, interac
 #'@export
 #'
 Volcano.Anal <- function(mSetObj=NA, paired=FALSE, fcthresh,
-                         cmpType, nonpar=F, threshp, equal.var=TRUE, pval.type="raw", fc.method="classical"){
+                         cmpType, nonpar=F, threshp, equal.var=TRUE, pval.type="raw", fc.method="classical", tt.method=NULL){
 
   mSetObj <- .get.mSet(mSetObj);
 
   # Note, volcano is based on t-tests and fold change analysis.
-  # The p-value axis must use the same test as the T-test view, otherwise the same dataset
-  # reports two different p-values for one feature depending on which page it is read from.
-  # It therefore follows Ttests.Anal's default rather than being derived from fc.method
-  # (which selects how the fold change is computed, a separate choice).
-  tt.method <- if (identical(fc.method, "limma")) "limma" else formals(Ttests.Anal)$tt.method
+  # The p-values come from the test named by tt.method ("limma", "student", "welch" or "wilcox").
+  # When it is not given, the mode decides as the page documents it: "limma" (moderated) takes
+  # limma's moderated t-test; "classical" takes Student's t-test, Welch's when equal.var is FALSE,
+  # or the Wilcoxon rank test when nonpar is TRUE. It used to take Ttests.Anal's default (limma),
+  # so a Classical volcano reported limma p-values while the page said Student's t-test.
+  if (is.null(tt.method) || !nzchar(tt.method)) {
+    tt.method <- if (identical(fc.method, "limma")) "limma"
+                 else if (isTRUE(nonpar)) "wilcox"
+                 else if (isTRUE(equal.var)) "student" else "welch"
+  }
   if(.on.public.web){ Ttests.Anal(NA, nonpar, threshp, paired, equal.var, pval.type, tt.method=tt.method) } else { mSetObj <- Ttests.Anal(mSetObj, nonpar, threshp, paired, equal.var, pval.type, tt.method=tt.method) };
   mSetObj <- .get.mSet(mSetObj);
   p.value <- mSetObj$analSet$tt$p.value;
@@ -819,6 +824,8 @@ fast.write.csv(signif(all.var, 5), file="volcano_all.mat");
 
   volcano <- list (
     fc.method = fc.method,
+    tt.method = tt.method,   # the test the p-values come from
+    tt.nm = mSetObj$analSet$tt$tt.nm,
     pval.type = pval.type,
     raw.threshx = fcthresh,
     raw.threshy = threshp,
