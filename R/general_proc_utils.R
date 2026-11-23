@@ -717,6 +717,7 @@ FilterVariable <- function(mSetObj=NA, qc.filter="F", rsd, var.filter="iqr", var
 
     ## feature-level filtering against blank threshold
     idx2keep       <- blankfeatureFiltering(int.mat, blank.hits, blank.threshold)
+    mSetObj$dataSet$blank.cutoff <- attr(idx2keep, "cutoff")
     idx2keep_exist <- names(idx2keep) %in% colnames(int.mat)
     idx2keep_all   <- idx2keep & idx2keep_exist
     ft_nms2keep    <- names(which(idx2keep_all))
@@ -817,21 +818,23 @@ blankfeatureFiltering <- function(preproc, idx_blank, threshold) {
     any(!idx_blank)
   )
 
+  # The fold is sample / blank, here and in the test below (as OptiLCMS's PerformBlankSubstraction has it). It was blank / sample here and sample / blank in the
+  # test, so the cut-off was estimated on the inverse folds and applied to the real ones: the blank step kept features the blanks explain.
   res <- apply(preproc, 2, function(x) {
-    mean(x[ idx_blank], na.rm = TRUE) /
-      mean(x[!idx_blank], na.rm = TRUE)
+    mean(x[!idx_blank], na.rm = TRUE) /
+      mean(x[ idx_blank], na.rm = TRUE)
   })
 
-  sort_res    <- sort(res, decreasing = TRUE)
-  infectPoint <- bede(1:length(sort_res), sort_res, 1)$iplast
-
-  if (!is.nan(infectPoint)) {
-    blk_thresh <- round(sort_res[ceiling(infectPoint)], 1) / 5
-  } else {
-    blk_thresh <- round(sort_res[length(sort_res) * 0.2])  # top-20 %
+  # A feature seen in no blank (or only as zero) has no fold to estimate from; the cut-off needs a few folds, else the user's threshold applies.
+  sort_res    <- sort(res[is.finite(res)], decreasing = TRUE)
+  blk_thresh  <- NA_real_
+  if (length(sort_res) >= 4) {
+    infectPoint <- bede(1:length(sort_res), sort_res, 1)$iplast
+    blk_thresh  <- if (!is.nan(infectPoint)) round(sort_res[ceiling(infectPoint)], 1) / 5
+                   else round(sort_res[length(sort_res) * 0.2])  # top-20 %
   }
 
-  if (!is.numeric(blk_thresh)) {
+  if (!(length(blk_thresh) == 1 && is.finite(blk_thresh) && blk_thresh >= 0)) {
     message("No auto threshold; using user-supplied value.")
     blk_thresh <- threshold
   } else {
@@ -849,6 +852,7 @@ blankfeatureFiltering <- function(preproc, idx_blank, threshold) {
     else                        (smlinto / blkinto) > blk_thresh
   })
 
+  attr(InclusionVec, "cutoff") <- blk_thresh   # the cut-off applied (times the blank), for the message that reports the step
   return(InclusionVec)
 }
 
