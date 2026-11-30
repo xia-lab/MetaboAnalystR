@@ -274,6 +274,11 @@ SanityCheckData <- function(mSetObj=NA){
   }
   
   mSetObj$dataSet$proc.cls <- mSetObj$dataSet$cls <- mSetObj$dataSet$orig.cls;
+
+  # The scale of the values is read HERE, once, from the table as it was read, and recorded
+  # (dataSet$value.scale). Normalization, the fold change and every other step that depends on it
+  # read the record (.valueScaleIsLog).
+  mSetObj$dataSet$value.scale <- .readValueScale(int.mat);
   
   ov_qs_save(as.data.frame(int.mat), "preproc.orig.qs"); # never modify this
   ov_qs_save(as.data.frame(int.mat), "preproc.qs"); # working copy

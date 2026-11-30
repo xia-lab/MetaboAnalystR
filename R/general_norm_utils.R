@@ -133,9 +133,19 @@ Normalization <- function(mSetObj=NA, rowNorm, transNorm, scaleNorm, ref=NULL, r
     colNames <- colNames[-inx];
   }
 
-  # record row-normed data for fold change analysis 
-  row.norm <- as.data.frame(CleanData(data, T, T)); #moved below ratio 
+  # The recorded scale of the table (SanityCheckData). A session with no record is
+  # treated as it always was.
+  is.log.scale <- .valueScaleIsLog(mSetObj);
+
+  # record row-normed data for fold change analysis
+  # A linear table: non-positive values are replaced (half of the smallest positive value) so a
+  # ratio of group means is defined. A table already on a log scale: its negative values and zeros
+  # ARE its values, so only missing and infinite values are cleaned, as for the normalized matrix
+  # below. Cleaning it as linear rewrote most of its cells and dropped every feature with no
+  # positive value, and the fold change then read the result as linear.
+  row.norm <- if(is.log.scale) as.data.frame(CleanData(data, T, F)) else as.data.frame(CleanData(data, T, T)); #moved below ratio
   ov_qs_save(row.norm, file="row_norm.qs");
+
   # this is for biomarker analysis only (for compound concentration data)
   if(ratio){
     min.val <- min(abs(data[data!=0]), na.rm = T)/2;

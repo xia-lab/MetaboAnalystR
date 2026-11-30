@@ -355,7 +355,8 @@ PerformDSPC <- function(mSetObj=NA){
 
   # glasso cannot work well on large data,
   # must be log or cubic root transformed
-  if(!mSetObj$dataSet$trans.method %in% c("Cubic Root Transformation", "Log10 Normalization")){
+  # a table already on a log scale (the recorded scale) is not logged again
+  if(!mSetObj$dataSet$trans.method %in% c("Cubic Root Transformation", "Log10 Normalization") && !.valueScaleIsLog(mSetObj)){
       dat <- ov_qs_read("row_norm.qs");
       min.val <- min(abs(dat[dat!=0]))/10;
       dat <- LogNorm(dat, min.val);

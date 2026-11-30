@@ -75,7 +75,19 @@ my.impute.missing <- function(mSetObj = NA,
     
   } else if (method == "lod") {
     ## LoD replacement (1/5 of min positive value)
-    if (grpLod) {
+    if (.valueScaleIsLog(mSetObj)) {
+      ## a table already on a log scale: 1/5 of the smallest value is that value minus log2(5), and a zero is a value
+      new.mat <- int.mat
+      if (grpLod) {
+        for (g in uniq.grp) { idx <- grp == g; new.mat[idx, ] <- apply(int.mat[idx, , drop = FALSE], 2, .replace.by.lod.log) }
+        new.mat <- apply(new.mat, 2, .replace.by.lod.log)   # a feature missing in a whole group takes the feature's own limit
+        msg <- "Missing variables were replaced by ```group-specific LoDs``` (the table is on a log scale: the smallest value of the feature in its group minus log2(5), which is 1/5 of it).";
+      } else {
+        new.mat <- apply(int.mat, 2, .replace.by.lod.log)
+        msg <- "Missing variables were replaced by ```LoDs``` (the table is on a log scale: the smallest value of each feature minus log2(5), which is 1/5 of it).";
+      }
+      rownames(new.mat) <- rownames(int.mat); colnames(new.mat) <- colnames(int.mat)
+    } else if (grpLod) {
       new.mat <- ReplaceMissingByLoD.grp(int.mat, grp)
       msg <- "Missing variables were replaced by ```group-specific LoDs``` (1/5 of the min positive values in its specific group for each feature).";
     } else {

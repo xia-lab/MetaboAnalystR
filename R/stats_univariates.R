@@ -107,7 +107,8 @@ FC.Anal <- function(mSetObj=NA, fc.thresh=2, cmp.type = 0, paired=FALSE, fc.meth
     # the input is on a log2 scale. Log2-transform linear data, but leave data that
     # is already log/VSN ('glog2') untouched -- re-logging it would double-log and
     # collapse the fold change (same guard as classical GetFC).
-    if(.isLogScale(row.mat)){
+    fc.log.scale <- .valueScaleIsLog(mSetObj, row.mat);   # the recorded scale of the table, not a second reading
+    if(fc.log.scale){
       row.log2 <- row.mat;
     }else{
       row.log2 <- log2(row.mat);
@@ -127,6 +128,7 @@ FC.Anal <- function(mSetObj=NA, fc.thresh=2, cmp.type = 0, paired=FALSE, fc.meth
     res <- GetFC(mSetObj, paired, cmp.type);
     fc.all <- res$fc.all;
     fc.log <- res$fc.log;
+    fc.log.scale <- res$log.scale;
   }
   
   inx.up <- fc.all > max.thresh;
@@ -149,6 +151,7 @@ FC.Anal <- function(mSetObj=NA, fc.thresh=2, cmp.type = 0, paired=FALSE, fc.meth
   mSetObj$analSet$fc<-list (
     paired = FALSE,
     fc.method = fc.method,
+    log.scale = isTRUE(fc.log.scale), # TRUE: the table is on a log scale and fc.log is the difference of the group means
     raw.thresh = fc.thresh,
     max.thresh = max.thresh,
     min.thresh = min.thresh,
@@ -289,29 +292,7 @@ DrawFC <- function(pd, imgName, format="png", dpi=default.dpi, width=NA, interac
 #'@export
 #'
 
-# Heuristic scale detector: decide whether a data matrix is already on a
-# log / variance-stabilized scale. Two tells separate the cases, both robust to
-# the absolute magnitude of the data:
-#   1. Linear abundance (peak areas, concentrations) is never negative; a log /
-#      VSN ('glog2') transform routinely produces negative values.
-#   2. A log transform COMPRESSES the dynamic range: linear MS/NMR data spans
-#      orders of magnitude between low- and high-abundance features (99th/1st
-#      percentile ratio typically >> 20), while logged data is compressed to a
-#      small factor. Requiring BOTH a compressed range AND small magnitude
-#      avoids misfiring on small-but-linear data (targeted concentration panels,
-#      sum-normalized NMR bins), which are small yet still span a wide range.
-# Returns TRUE when the data looks already-logged.
-.isLogScale <- function(data){
-  x <- as.numeric(as.matrix(data));
-  x <- x[is.finite(x)];
-  if(length(x) < 2){ return(FALSE); }
-  if(any(x < 0)){ return(TRUE); }                 # linear abundance is never < 0
-  pos <- x[x > 0];
-  if(length(pos) < 2){ return(FALSE); }
-  qx <- as.numeric(quantile(pos, c(0.01, 0.99), na.rm = TRUE));
-  dyn.range <- if(qx[1] > 0){ qx[2] / qx[1] } else { Inf };
-  (dyn.range < 20) && (qx[2] < 100);              # compressed range AND small magnitude
-}
+# The scale of the table (.isLogScale, .valueScaleIsLog) is read once and recorded: see general_misc_utils.R.
 
 GetFC <- function(mSetObj=NA, paired=FALSE, cmpType){
 
@@ -333,7 +314,11 @@ GetFC <- function(mSetObj=NA, paired=FALSE, cmpType){
   # means is ~1 for every feature, so log2(ratio) collapses to ~0 and the volcano
   # plot shows a vertical stalk of significant-but-zero-FC points. On a log2-like
   # scale the correct log2 fold change is simply the DIFFERENCE of group means.
-  is.log.scale <- .isLogScale(row.norm);
+  # The scale is NOT read here from row.norm: it is the fact recorded when the table was read
+  # (dataSet$value.scale, SanityCheckData). Reading it again from this matrix was
+  # the fault: Normalization had already replaced every non-positive value, so a log-scale table
+  # looked linear. A session saved before the record existed is read as it always was.
+  is.log.scale <- .valueScaleIsLog(mSetObj, row.norm);
 
   if(paired){
     # compute the average of paired FC (unit is pair)
@@ -379,7 +364,7 @@ GetFC <- function(mSetObj=NA, paired=FALSE, cmpType){
     }
   }
   names(fc.all) <- names(fc.log) <- colnames(row.norm);
-  return(list(fc.all = fc.all, fc.log = fc.log));
+  return(list(fc.all = fc.all, fc.log = fc.log, log.scale = is.log.scale));
 }
 
 

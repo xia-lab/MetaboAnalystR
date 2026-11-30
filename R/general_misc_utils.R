@@ -1928,6 +1928,70 @@ GetSampleNum <- function(){
   }
 }
 
+# ---------------------------------------------------------------------------
+# The scale of the table's values: ONE fact, read once, recorded
+# ---------------------------------------------------------------------------
+# Whether the uploaded values are linear abundances (peak areas, concentrations)
+# or already on a log / ratio scale decides what several steps may do: a log
+# table must not be logged again, its negative values are values (not errors
+# to be replaced), and its fold change is a difference of group means, not a
+# ratio. The fact is read ONCE from the table as it was read (SanityCheckData)
+# and kept in mSetObj$dataSet$value.scale.
+# Every step asks .valueScaleIsLog(); none reads the scale again from a matrix
+# an earlier step has already changed.
+
+# The rule. Returns TRUE when the values are already on a log / ratio scale.
+#   1. Linear abundance is never negative; a log, log-ratio or centred table is
+#      negative in a large share of its cells. More than 10% negative values is
+#      a signed table. A few stray negatives (baseline-corrected bins, an
+#      export artefact) are NOT evidence of a log scale.
+#   2. A log transform COMPRESSES the dynamic range: linear MS/NMR data spans
+#      orders of magnitude between low- and high-abundance features (99th/1st
+#      percentile ratio typically >> 20), while logged data is compressed to a
+#      small factor. Requiring BOTH a compressed range AND small magnitude
+#      avoids misfiring on small-but-linear data (targeted concentration panels,
+#      sum-normalized NMR bins), which are small yet still span a wide range.
+.isLogScale <- function(data){
+  x <- as.numeric(as.matrix(data));
+  x <- x[is.finite(x)];
+  if(length(x) < 2){ return(FALSE); }
+  if(mean(x < 0) > 0.10){ return(TRUE); }         # signed: log, log-ratio or centred values
+  pos <- x[x > 0];
+  if(length(pos) < 2){ return(FALSE); }
+  qx <- as.numeric(quantile(pos, c(0.01, 0.99), na.rm = TRUE));
+  dyn.range <- if(qx[1] > 0){ qx[2] / qx[1] } else { Inf };
+  (dyn.range < 20) && (qx[2] < 100);              # compressed range AND small magnitude
+}
+
+# The record made from a table: its scale, that it was read from the table, and the share of negative values.
+.readValueScale <- function(data){
+  x <- as.numeric(as.matrix(data));
+  x <- x[is.finite(x)];
+  list(scale = if(.isLogScale(data)) "log" else "linear",
+       source = "table",
+       negative = if(length(x) > 0) mean(x < 0) else 0);
+}
+
+# The one reader. `fallback` is only for a session saved before the record existed (a reopened
+# project): the matrix that session's step used to read, so it behaves as it did.
+.valueScaleIsLog <- function(mSetObj, fallback = NULL){
+  vs <- mSetObj$dataSet$value.scale;
+  if(is.list(vs) && length(vs$scale) == 1){
+    return(identical(vs$scale, "log"));
+  }
+  if(is.null(fallback)){ return(FALSE); }
+  .isLogScale(fallback);
+}
+
+# On a log scale the limit of detection, 1/5 of the smallest value, is the smallest value minus
+# log2(5) (the table is taken as log2), and a zero is a value, not a missing one.
+.replace.by.lod.log <- function(x){
+    fin <- is.finite(x);
+    if(!any(fin)){ return(x); }
+    x[!fin] <- min(x[fin]) - log2(5);
+    return(x);
+}
+
 #' Limma-based fold change and p-values
 #' @description Compute moderated logFC, t, P.Value, adj.P.Val using limma.
 #'   Data should be on the appropriate scale before calling (log2 for logFC interpretation).
