@@ -822,10 +822,12 @@ CovariateScatter.Anal <- function(mSetObj,
     stringsAsFactors = FALSE
   )
   rownames(both.mat) <- common.nms
-  # Add logFC for volcano plot
+  # Add logFC for volcano plot. Only one comparison of two groups has a fold change: the test across three or more groups (an F test) has none, and
+  # the first contrast's logFC copied into its table above is one pair's, which drawn against the F test's p-value mixed two tests; the coefficient of
+  # a continuous column is a change per unit, not a fold change between groups.
   message("[CovScatter] rest colnames: ", paste(colnames(rest), collapse=", "))
   message("[CovScatter] logFC in rest: ", "logFC" %in% colnames(rest))
-  if ("logFC" %in% colnames(rest)) {
+  if (analysis.type == "disc" && "logFC" %in% colnames(rest) && !("F" %in% colnames(rest))) {
     both.mat$logFC <- as.numeric(rest[common.nms, "logFC"])
     message("[CovScatter] logFC added to both.mat, range: ",
             paste(range(both.mat$logFC, na.rm=TRUE), collapse=" to "))
