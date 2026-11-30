@@ -841,7 +841,9 @@ CovariateScatter.Anal <- function(mSetObj,
   
   p.value <- rest[,"P.Value"];
   fdr.p <- rest[,"adj.P.Val"];
-  names(fstat) <- names(p.value) <- names(fdr.p) <- colnames(mSetObj$dataSet$norm);
+  # Named by rownames(rest): topTable sorts the features by evidence, so the data's feature order
+  # (colnames(norm)) put each p-value on another feature.
+  names(fstat) <- names(p.value) <- names(fdr.p) <- rownames(rest);
   
   # sort and save a copy 
   fileName <- "covariate_result.csv";
@@ -1037,7 +1039,9 @@ CombineFacScatter.Anal <- function(mSetObj,
   
   p.value <- rest[,"P.Value"];
   fdr.p <- rest[,"adj.P.Val"];
-  names(fstat) <- names(p.value) <- names(fdr.p) <- colnames(mSetObj$dataSet$norm);
+  # Named by rownames(rest): topTable sorts the features by evidence, so the data's feature order
+  # (colnames(norm)) put each p-value on another feature.
+  names(fstat) <- names(p.value) <- names(fdr.p) <- rownames(rest);
   
   # sort and save a copy;
   my.ord.inx <- order(p.value, decreasing = FALSE);
