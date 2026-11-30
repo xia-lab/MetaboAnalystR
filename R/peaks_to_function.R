@@ -741,6 +741,26 @@ SanityCheckMummichogData <- function(mSetObj=NA){
   # This avoids carrying mixed formats such as "mz__rt" in the m/z column.
   ndat[[mz.col]] <- mznew
   
+  # The p-value column is forced to numbers as a whole, as the m/z column is above. One text cell (a quoted "NA", an Excel error
+  # code) makes the reader keep the whole column as text, and everything after this point ranks and cuts by number. A cell that
+  # holds something other than a number has no p-value: its row is removed and counted. An empty cell is left to the check of
+  # missing values below, as before.
+  pval.raw <- ndat[[pval.col]]
+  pval.num <- suppressWarnings(as.numeric(pval.raw))
+  bad.p <- is.na(pval.num) & !is.na(pval.raw) & nzchar(trimws(as.character(pval.raw)))
+  if(all(is.na(pval.num))){
+    AddErrMsg("Invalid values found in the p-value column!")
+    return(0)
+  }
+  if(any(bad.p)){
+    ndat <- ndat[!bad.p, , drop = FALSE]
+    mz.raw <- mz.raw[!bad.p]
+    mznew <- mznew[!bad.p]
+    pval.num <- pval.num[!bad.p]
+    msg.vec <- c(msg.vec, paste0("A total of <b>", sum(bad.p), "</b> peak(s) without a valid p-value were removed."))
+  }
+  ndat[[pval.col]] <- pval.num
+  
   if(mSetObj$paramSet$mumRT){
     if(is.na(rt.col)){
       rt.from.mz <- parse_first_numeric(sub("^.*__", "", mz.raw))
@@ -869,6 +889,7 @@ SanityCheckMummichogData <- function(mSetObj=NA){
     AddErrMsg("Invalid values found in the score column!")
     return(0)
   }
+  ndat[[tscore.col]] <- tscores;
   names(tscores) <- ref_mzlist;
   
   # set up rt
@@ -879,6 +900,7 @@ SanityCheckMummichogData <- function(mSetObj=NA){
       AddErrMsg("Invalid values found in the retention-time column!")
       return(0)
     }
+    ndat[[rt.col]] <- retention_time;
     names(retention_time) <- ref_mzlist;
     mSetObj$dataSet$pos_inx <- as.numeric(ndat$pos_inx) == 1;
     mSetObj$dataSet$ret_time <- retention_time;
