@@ -677,6 +677,22 @@ GlobalCutOff = list(
   BHth = 0.05
 )
 
+# which rows of the table of a meta-analysis pass the test of the method that made it: the combined p-value (p-value combination) or the
+# adjusted p-value (direct merging) at the cutoff, the votes (vote counting) at the minimum. A table of another kind has no test: every row.
+.metaPasses <- function(meta.mat, BHth, minVote = NULL){
+  cn <- colnames(meta.mat);
+  pass <- if("CombinedPval" %in% cn){
+    meta.mat[, "CombinedPval"] <= BHth;
+  }else if("Pval" %in% cn){
+    meta.mat[, "Pval"] <= BHth;
+  }else if("VoteCounts" %in% cn && !is.null(minVote)){
+    abs(meta.mat[, "VoteCounts"]) >= minVote;
+  }else{
+    rep(TRUE, nrow(meta.mat));
+  }
+  !is.na(pass) & pass;
+}
+
 # function to set up results combining individual data analysis
 # as well as to prepare for GO analysis
 # no return, as set global 
@@ -690,8 +706,11 @@ SetupMetaStats <- function(mSetObj, BHth){
   GlobalCutOff$BHth <<- BHth;
   #all common genes
   gene.ids <- rownames(metastat.meta$data);
-  # meta.sig genes
-  metade.genes <- rownames(meta.mat);
+  # meta.sig genes: the ones the method's own test passes. meta.mat keeps more rows than these for display: every feature direct merging
+  # tested, and for p-value combination and vote counting every feature a study found significant too (the union). Its rows are not the
+  # meta set: counted as it, the overlap with the studies held features the test did not pass.
+  in.set <- .metaPasses(meta.mat, BHth, mSetObj$dataSet$vote);
+  metade.genes <- rownames(meta.mat)[in.set];
   
   # setup individual sig genes & stats
   # that overlap with meta.sig
@@ -704,9 +723,9 @@ SetupMetaStats <- function(mSetObj, BHth){
     hit.inx <- which(hit.inx); # need to get around NA
     metastat.de[[i]] <- rownames(de.res)[hit.inx];
     
-    # only choose the genes that are also meta sig genes from in
+    # only choose the genes that are also in the table of the meta-analysis from in
     # individual analysis for display
-    de.res  <- de.res[metade.genes, , drop=FALSE];
+    de.res  <- de.res[rownames(meta.mat), , drop=FALSE];
     fc.mat[,i] <- de.res[,1];
     pval.mat[,i] <- de.res[,2];
   }
@@ -746,7 +765,14 @@ SetupMetaStats <- function(mSetObj, BHth){
   # save the result
   # direction agreement across studies for a p-value combination, before the combined columns
   agree <- if("CombinedTstat" %in% colnames(meta.mat)) .metaDirectionAgreement(fc.mat, meta.mat[, "CombinedTstat"], rownames(meta.mat)) else NULL;
-  res <- cbind(ID=metade.genes, agree, meta.mat);
+  # the table: direct merging tests every feature once, so its table is the features that pass; p-value combination and vote counting keep every
+  # feature a study found significant beside them (the union), and their last column, Meta_sig, says which of the features pass the test
+  res <- cbind(ID=rownames(meta.mat), agree, meta.mat);
+  if("CombinedPval" %in% colnames(meta.mat) || "VoteCounts" %in% colnames(meta.mat)){
+    res <- cbind(res, Meta_sig=as.character(in.set));
+  }else{
+    res <- res[in.set, , drop=FALSE];
+  }
   metastat.method <- mSetObj$dataSet$metastat.method 
   fast.write.csv(res, file=paste("meta_sig_features_", metastat.method, ".csv", sep=""), row.names=F);
   return(mSetObj);
