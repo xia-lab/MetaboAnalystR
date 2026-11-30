@@ -224,14 +224,14 @@ PlotCorrHeatMap<-function(mSetObj=NA, imgName, format="png", dpi=default.dpi, wi
   maxFeat <- as.integer(maxFeat)
   if (maxFeat > 0 && ncol(data) > maxFeat) {
     filter.val <- apply(data.matrix(data), 2, IQR, na.rm = TRUE)
-    rk <- rank(-filter.val, ties.method = "random")
+    rk <- rank(-filter.val, ties.method = "first")
     data <- as.data.frame(data[, rk <= maxFeat, drop = FALSE])
   }
 
   if(.on.public.web){
     if(ncol(data) > 1000){
         filter.val <- apply(data.matrix(data), 2, IQR, na.rm=T);
-        rk <- rank(-filter.val, ties.method='random');
+        rk <- rank(-filter.val, ties.method = "first");
         data <- as.data.frame(data[,rk <=1000]);
         print("Data is reduced to 1000 vars ..");
     }
@@ -405,7 +405,7 @@ PlotStaticCorrHeatMap<-function(mSetObj=NA, imgName, format="png", dpi=default.d
   if(.on.public.web){
     if(ncol(data) > 1000){
         filter.val <- apply(data.matrix(data), 2, IQR, na.rm=T);
-        rk <- rank(-filter.val, ties.method='random');
+        rk <- rank(-filter.val, ties.method = "first");
         data <- as.data.frame(data[,rk <=1000]);
         print("Data is reduced to 1000 vars ..");
     }

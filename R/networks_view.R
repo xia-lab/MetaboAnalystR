@@ -918,7 +918,7 @@ sync2vecs <- function(src.vec, tgt.vec){
     print("must be of the same length!");
     return();
   }
-  ord.inx <- match(rank(tgt.vec, ties.method="random"), 1:length(tgt.vec));
+  ord.inx <- match(rank(tgt.vec, ties.method = "first"), 1:length(tgt.vec));
   src.vec[ord.inx];
 }
 

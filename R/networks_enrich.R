@@ -377,7 +377,7 @@ PerformDSPC <- function(mSetObj=NA){
   if(.on.public.web){
     if(ncol(dat) > 1000){
         filter.val <- apply(dat, 2, IQR, na.rm=T);
-        rk <- rank(-filter.val, ties.method='random');
+        rk <- rank(-filter.val, ties.method = "first");
         my.inx <- rk <= 1000;
         dat <- dat[,my.inx];
         node.ids <- node.ids[my.inx];

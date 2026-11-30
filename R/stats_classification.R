@@ -255,7 +255,7 @@ DrawRF.Outlier <- function(pd, imgName, format="png", dpi=default.dpi, width=NA)
   plot(dist.res, type="h", col=cols, xlab="Samples", xaxt="n", ylab="Outlying Measures", bty="n");
   
   # add sample names to top 5
-  rankres <- rank(-abs(dist.res), ties.method="random");
+  rankres <- rank(-abs(dist.res), ties.method = "first");
   
   inx.x <- which(rankres < 6);
   inx.y <- dist.res[inx.x];

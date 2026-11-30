@@ -70,7 +70,7 @@
 
   # for empirical compounds
   if(mSetObj$paramSet$mumRT && version=="v2"){
-    ord_rt <- rank(mSetObj$dataSet$ret_time, ties.method = "random")
+    ord_rt <- rank(mSetObj$dataSet$ret_time, ties.method = "first")
     ret_time_pos <- mSetObj$dataSet$ret_time[pos_inx];
     ret_time_rank_pos <- ord_rt[pos_inx];
     ret_time_neg <- mSetObj$dataSet$ret_time[!pos_inx];

@@ -609,7 +609,7 @@ PlotSubHeatMap <- function(mSetObj=NA, imgName, format="png", dpi=default.dpi, w
       } else {
         filter.val <- apply(norm.data, 2, mean, na.rm=TRUE)
       }
-      rk <- rank(-filter.val, ties.method='random')
+      rk <- rank(-filter.val, ties.method = "first")
       n <- min(top.num, ncol(norm.data))
       var.nms <- colnames(norm.data)[rk <= n]
     }
@@ -701,7 +701,7 @@ PlotHeatMap <- function(mSetObj=NA, imgName, format="png", dpi=default.dpi,
   # Apply feature cap regardless of deployment mode (public web uses default 2000; AI workflow passes smaller value)
   if(ncol(hc.dat) > maxFeature){
     filter.val <- apply(hc.dat, 2, IQR, na.rm=T);
-    rk <- rank(-filter.val, ties.method='random');
+    rk <- rank(-filter.val, ties.method = "first");
     hc.dat <- hc.dat[,rk <= maxFeature];
     print(paste("Data is reduced to max allowed vars based on IQR: ", maxFeature));
   }
@@ -1009,7 +1009,7 @@ PlotStaticHeatMap <- function(mSetObj=NA, imgName, format="png", dpi=default.dpi
   if(.on.public.web){
     if(ncol(hc.dat) > 5000){
       filter.val <- apply(hc.dat, 2, IQR, na.rm=T);
-      rk <- rank(-filter.val, ties.method='random');
+      rk <- rank(-filter.val, ties.method = "first");
       hc.dat <- hc.dat[,rk <=5000];
       print("Data is reduced to 5000 vars based on IQR ..");
     }

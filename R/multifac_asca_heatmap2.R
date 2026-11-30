@@ -184,7 +184,7 @@ PlotHeatMap2 <- function(mSetObj=NA, imgName, dataOpt="norm",
       } else {
         filter.val <- apply(data, 2, IQR, na.rm=TRUE)
       }
-      rk <- rank(-filter.val, ties.method='random')
+      rk <- rank(-filter.val, ties.method = "first")
       n <- min(topFeature, ncol(data))
       var.nms <- colnames(data)[rk <= n]
     }
@@ -199,7 +199,7 @@ PlotHeatMap2 <- function(mSetObj=NA, imgName, dataOpt="norm",
   if (.on.public.web) {
     if (ncol(hc.dat) > maxFeature) {
       filter.val <- apply(hc.dat, 2, IQR, na.rm=TRUE)
-      rk <- rank(-filter.val, ties.method='random')
+      rk <- rank(-filter.val, ties.method = "first")
       hc.dat <- hc.dat[, rk <= maxFeature]
       data <- data[, rk <= maxFeature]
       print(paste("Data is reduced to max vars based on IQR ..", maxFeature))

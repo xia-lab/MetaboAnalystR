@@ -1669,7 +1669,7 @@ PerformPSEA <- function(mSetObj=NA, lib, libVersion, minLib = 3, permNum = 100, 
   
   # for empirical compounds
   if(mSetObj$paramSet$mumRT && version=="v2"){
-    ord_rt <- rank(mSetObj$dataSet$ret_time, ties.method = "random")
+    ord_rt <- rank(mSetObj$dataSet$ret_time, ties.method = "first")
     ret_time_pos <- mSetObj$dataSet$ret_time[pos_inx];
     ret_time_rank_pos <- ord_rt[pos_inx];
     ret_time_neg <- mSetObj$dataSet$ret_time[!pos_inx];
@@ -2376,7 +2376,7 @@ PerformPSEA <- function(mSetObj=NA, lib, libVersion, minLib = 3, permNum = 100, 
     
     all_ref_mz <- unlist(lapply(metaMsetObj, "[[", "ref_mzlist"))
     
-    matched_res$RT.Rank <- rank(as.numeric(matched_res$Retention.Time), ties.method = "random")
+    matched_res$RT.Rank <- rank(as.numeric(matched_res$Retention.Time), ties.method = "first")
     rt_tol_rank <- length(all_ref_mz) * mSetObj$dataSet$rt_frac
     
     # now create empirical compounds if necessary!
