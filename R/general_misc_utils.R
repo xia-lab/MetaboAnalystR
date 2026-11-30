@@ -65,7 +65,7 @@ ReplaceMissingByLoD <- function(int.mat){
 #'Given a data with duplicates, remove duplicates
 #'@description Dups is the one with duplicates
 #'@param data Input data to remove duplicates
-#'@param lvlOpt Set options, default is mean
+#'@param lvlOpt How the duplicates are combined: mean (the default), median, max, min, sum, 1stQU (first quartile) or 3rdQU (third quartile)
 #'@param quiet Set to quiet, logical, default is T
 #'@author Jeff Xia\email{jeff.xia@mcgill.ca}
 #'McGill University, Canada
@@ -102,6 +102,12 @@ RemoveDuplicates <- function(data, lvlOpt="mean", quiet=T){
         uniq.data[hit.inx.uniq, ]<- apply(data[hit.inx.all,,drop=F], 2, median, na.rm=T);
       }else if(lvlOpt == "max"){
         uniq.data[hit.inx.uniq, ]<- apply(data[hit.inx.all,,drop=F], 2, max, na.rm=T);
+      }else if(lvlOpt == "min"){
+        uniq.data[hit.inx.uniq, ]<- apply(data[hit.inx.all,,drop=F], 2, min, na.rm=T);
+      }else if(tolower(lvlOpt) == "1stqu"){
+        uniq.data[hit.inx.uniq, ]<- apply(data[hit.inx.all,,drop=F], 2, quantile, probs=0.25, na.rm=T, names=F);
+      }else if(tolower(lvlOpt) == "3rdqu"){
+        uniq.data[hit.inx.uniq, ]<- apply(data[hit.inx.all,,drop=F], 2, quantile, probs=0.75, na.rm=T, names=F);
       }else if(lvlOpt == "sum"){ 
         uniq.data[hit.inx.uniq, ]<- apply(data[hit.inx.all,,drop=F], 2, sum, na.rm=T);
       }else{ 
