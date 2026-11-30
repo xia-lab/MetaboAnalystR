@@ -489,7 +489,8 @@ Ttests.Anal <- function(mSetObj=NA, nonpar=F, threshp=0.05, paired=FALSE,
     if(nonpar){
       tt.nm = "Wilcoxon Rank Test";  
       file.nm <- "wilcox_rank_all.csv"
-      colnames(all.mat) <- c("V", "p.value", "-log10(p)", "FDR");
+      # the rank-sum test (two groups) reports W; V is the signed-rank statistic of the paired test
+      colnames(all.mat) <- c(if(paired) "V" else "W", "p.value", "-log10(p)", "FDR");
     }else{
       tt.nm = "T-Tests";
       file.nm <- "t_test_all.csv";
@@ -524,7 +525,7 @@ Ttests.Anal <- function(mSetObj=NA, nonpar=F, threshp=0.05, paired=FALSE,
     if(nonpar){
       tt.nm = "Wilcoxon Rank Test";
       file.nm <- "wilcox_rank.csv"
-      colnames(sig.mat) <- c("V", "p.value", "-log10(p)", "FDR");
+      colnames(sig.mat) <- c(if(paired) "V" else "W", "p.value", "-log10(p)", "FDR");
     } else if(tt.method == "limma") {
       tt.nm = "Moderated T-test (Limma)";
       file.nm <- "t_test.csv";
