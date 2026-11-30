@@ -108,6 +108,16 @@ Read.PeakListData <- function(mSetObj=NA, filename = NA,
   input <- as.data.frame(input);
   colnames(input) <- .canon.peak.cols(colnames(input));
   user_cols <- colnames(input);
+  # A p-value or score column that the file's header names and the table read does not hold has no value at all: the table reader
+  # leaves out a column whose every cell is missing (blank, NA, the text "NA", an Excel error code). Such a list is not a list
+  # without that column. It is stopped here; it used to go on as a list of m/z alone, with a p-value of 0 for every peak.
+  hdr.cols <- tryCatch(.canon.peak.cols(colnames(data.table::fread(filename, header = TRUE, nrows = 0, check.names = FALSE, data.table = FALSE))),
+                       error = function(e) character(0));
+  lost.cols <- intersect(c("pvalue", "tscore"), setdiff(hdr.cols, user_cols));
+  if(length(lost.cols) > 0){
+    AddErrMsg(paste0("Invalid values found in the ", c(pvalue = "p-value", tscore = "score")[[lost.cols[1]]], " column! None of its values is a number."));
+    return(0);
+  }
   mummi.cols <- c("m.z", "p.value", "t.score", "r.t")
   
   if(meta.anal & method %in% c("es", "both")){
