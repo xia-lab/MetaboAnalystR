@@ -1817,30 +1817,24 @@ PerformCovariateAdjustment <- function(mSetObj = NA,
 
   # Get covariates from adj.vec (set from Java)
   # If no covariates, skip adjustment but still save original data
+  # The normalized table is never changed here: the covariates are adjusted for in the statistics (the linear model fits them),
+  # while the feature plots, the other analyses and the downloads show the data as normalized. The adjusted matrix is kept beside it
+  # (dataSet$norm.adj) for the before/after view. A session adjusted by an earlier version holds the adjusted matrix in place of the
+  # normalized table: the table is put back first.
+  if(isTRUE(mSetObj$dataSet$covariate.adjusted) && is.null(mSetObj$dataSet$norm.adj) && !is.null(mSetObj$dataSet$norm.before.covariate)) {
+    mSetObj$dataSet$norm <- mSetObj$dataSet$norm.before.covariate
+  }
+  mSetObj$dataSet$norm.before.covariate <- NULL
+  mSetObj$dataSet$norm.adj <- NULL
+
   if(!exists('adj.vec') || length(adj.vec) == 0 || all(adj.vec == "NA")) {
     # No covariates selected - skip adjustment
-    # Just mark that we checked, and return success
-    if(is.null(mSetObj$dataSet$norm.before.covariate)) {
-      mSetObj$dataSet$norm.before.covariate <- mSetObj$dataSet$norm
-    }
     mSetObj$dataSet$covariate.adjusted <- FALSE
     AddMsg("No covariates selected. Skipping data adjustment.")
     return(.set.mSet(mSetObj))
   }
   
-  # Save original pre-covariate data if not already saved (first time adjustment)
-  # Use a different name than norm.orig to avoid interfering with ROC analysis
-  if(is.null(mSetObj$dataSet$norm.before.covariate)) {
-    mSetObj$dataSet$norm.before.covariate <- mSetObj$dataSet$norm
-    cat("DEBUG: Saved original pre-covariate data for first time\n")
-    cat("DEBUG: Saved data dimensions:", dim(mSetObj$dataSet$norm), "\n")
-  } else {
-    cat("DEBUG: Using existing pre-covariate data backup\n")
-    cat("DEBUG: Backup dimensions:", dim(mSetObj$dataSet$norm.before.covariate), "\n")
-  }
-
-  # Always work on the original pre-covariate data, not previously adjusted data
-  feature_table <- mSetObj$dataSet$norm.before.covariate
+  feature_table <- mSetObj$dataSet$norm
   cat("DEBUG: Working on pre-covariate data\n")
   cat("DEBUG: Checking data structure...\n")
   cat("DEBUG: feature_table dimensions:", dim(feature_table), "\n")
@@ -1976,23 +1970,16 @@ PerformCovariateAdjustment <- function(mSetObj = NA,
   data.adjusted.transposed <- t(data.adjusted)  # Transpose to Samples x Features
   cat("DEBUG: data.adjusted.transposed dimensions (Samples x Features):", dim(data.adjusted.transposed), "\n")
 
-  # Replace current data with adjusted data
-  # Note: norm.before.covariate was saved at the beginning of this function
-  mSetObj$dataSet$norm <- data.adjusted.transposed  # Replace with adjusted data (Samples x Features)
-  cat("DEBUG: Stored adjusted data dimensions:", dim(data.adjusted.transposed), "\n")
-
-  # Clear ROC analysis cache so it uses the new adjusted data
-  mSetObj$dataSet$norm.orig.roc <- NULL
-  mSetObj$dataSet$norm.all <- NULL
-  cat("DEBUG: Cleared ROC analysis cache\n")
+  # Kept beside the normalized table, never in its place (Samples x Features)
+  mSetObj$dataSet$norm.adj <- data.adjusted.transposed
 
   mSetObj$dataSet$covariate.adjusted <- TRUE
   mSetObj$dataSet$covariate.method <- method.label
   mSetObj$dataSet$covariate.primary <- primary.var
   mSetObj$dataSet$covariate.variables <- adj.vec
   
-  AddMsg(paste0("Successfully adjusted data using ", method.label,
-               ". Downstream analyses will use covariate-adjusted data."))
+  AddMsg(paste0("Covariate-adjusted data computed with ", method.label,
+               " for the before/after view. The normalized data are unchanged; the linear model adjusts for the covariates in its own fit."))
 
   return(.set.mSet(mSetObj))
 }
@@ -2002,36 +1989,24 @@ PerformCovariateAdjustment <- function(mSetObj = NA,
 ## Restores original data and clears adjustment metadata
 ##################################################
 ResetCovariateAdjustment <- function(mSetObj = NA) {
-
   mSetObj <- .get.mSet(mSetObj)
-
-  # Check if adjustment was performed
   if(is.null(mSetObj$dataSet$covariate.adjusted) || !mSetObj$dataSet$covariate.adjusted) {
-    # No adjustment was performed, nothing to reset
     return(0)
   }
-
-  # Restore original data if backup exists
-  if(!is.null(mSetObj$dataSet$norm.before.covariate)) {
+  # a session adjusted by an earlier version holds the adjusted matrix in place of the normalized table
+  if(is.null(mSetObj$dataSet$norm.adj) && !is.null(mSetObj$dataSet$norm.before.covariate)) {
     mSetObj$dataSet$norm <- mSetObj$dataSet$norm.before.covariate
-    mSetObj$dataSet$norm.before.covariate <- NULL
-
-    # Clear ROC analysis cache so it uses the restored data
     mSetObj$dataSet$norm.orig.roc <- NULL
     mSetObj$dataSet$norm.all <- NULL
-
-    # Clear covariate adjustment metadata
-    mSetObj$dataSet$covariate.adjusted <- FALSE
-    mSetObj$dataSet$covariate.method <- NULL
-    mSetObj$dataSet$covariate.primary <- NULL
-    mSetObj$dataSet$covariate.variables <- NULL
-
-    .set.mSet(mSetObj)
-    return(1)
-  } else {
-    # No backup found
-    return(0)
   }
+  mSetObj$dataSet$norm.before.covariate <- NULL
+  mSetObj$dataSet$norm.adj <- NULL
+  mSetObj$dataSet$covariate.adjusted <- FALSE
+  mSetObj$dataSet$covariate.method <- NULL
+  mSetObj$dataSet$covariate.primary <- NULL
+  mSetObj$dataSet$covariate.variables <- NULL
+  .set.mSet(mSetObj)
+  return(1)
 }
 
 ##################################################
@@ -2061,8 +2036,8 @@ PlotCovariateAdjustmentPCA <- function(mSetObj = NA, covariate, imgName="covaria
   }
 
   # Get before/after data matrices
-  data.before <- mSetObj$dataSet$norm.before.covariate
-  data.after <- mSetObj$dataSet$norm
+  data.before <- mSetObj$dataSet$norm
+  data.after <- mSetObj$dataSet$norm.adj
 
   if(is.null(data.before) || is.null(data.after)) {
     AddErrMsg("Error: Missing data for PCA comparison!")
@@ -2073,7 +2048,7 @@ PlotCovariateAdjustmentPCA <- function(mSetObj = NA, covariate, imgName="covaria
   meta.info <- mSetObj$dataSet$meta.info
 
   # Match samples
-  common.samples <- intersect(rownames(data.before), rownames(meta.info))
+  common.samples <- intersect(intersect(rownames(data.before), rownames(data.after)), rownames(meta.info))
   data.before <- data.before[common.samples, , drop=FALSE]
   data.after <- data.after[common.samples, , drop=FALSE]
   meta.info <- meta.info[common.samples, , drop=FALSE]
