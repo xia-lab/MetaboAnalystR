@@ -1009,6 +1009,10 @@ ANOVA.Anal<-function(mSetObj=NA, nonpar=FALSE, thresh=0.05, all_results=FALSE) {
   }else{
     # sig.mat contain top 10 (sig or not does not matter) for report;
     sig.mat <- ord.mat[1:10,];
+    # the fits of an earlier run's significant features must not be read as this run's
+    if(file.exists("aov_res_imp.qs")){
+      file.remove("aov_res_imp.qs");
+    }
   }
 
   aov<-list (
@@ -1049,6 +1053,7 @@ Calculate.ANOVA.posthoc <- function(mSetObj=NA, post.hoc="fisher", thresh=0.05, 
   nonpar <- mSetObj$analSet$aov$nonpar;
   cmp.res <- NULL;
   post.nm <- NULL;
+  refit <- FALSE;
 
   # No feature passed the threshold. Report the lowest-p features rather than nothing,
   # the same fallback ANOVA.Anal applies to its own table. Without this the code below
@@ -1065,6 +1070,7 @@ Calculate.ANOVA.posthoc <- function(mSetObj=NA, post.hoc="fisher", thresh=0.05, 
     all.nms <- names(mSetObj$analSet$aov$p.value);
     inx.imp <- stats::setNames(all.nms %in% nms, all.nms);
     sig.num <- length(nms);
+    refit <- TRUE;   # aov_res_imp.qs holds only features that passed the threshold, never these
   }
 
   if(nonpar){
@@ -1079,7 +1085,7 @@ Calculate.ANOVA.posthoc <- function(mSetObj=NA, post.hoc="fisher", thresh=0.05, 
     # need to recompute using slower version for the sig ones
     # aov_res_imp.qs is written by ANOVA.Anal only when something passed the threshold,
     # so the fallback above has no cached fits to read and recomputes them.
-    if((.on.public.web & RequireFastUnivTests(mSetObj)) || !file.exists("aov_res_imp.qs")){
+    if(refit || (.on.public.web & RequireFastUnivTests(mSetObj)) || !file.exists("aov_res_imp.qs")){
       data <- as.matrix(mSetObj$dataSet$norm);
       cls <- mSetObj$dataSet$cls;
       aov.imp <- apply(data[,inx.imp,drop=FALSE], 2, aof, cls);
@@ -1117,12 +1123,12 @@ Calculate.ANOVA.posthoc <- function(mSetObj=NA, post.hoc="fisher", thresh=0.05, 
       pairs.df <- pairs.df[order(match(pairs.df$Feature, names(sort(sig.p))), pairs.df$p.value), , drop=FALSE];
       fast.write.csv(pairs.df, file="anova_posthoc_pairs.csv", row.names=FALSE);
     }
-    cmp.res <- my.cmp.res;
+    # each feature's post-hoc result is found by its name: the fits are in data column order, while sig.p is in
+    # p-value order in the fallback above; a feature not tested (beyond the top max.sig) gets NA
+    cmp.res <- unname(my.cmp.res[names(sig.p)]);
     # post hoc only top 1000;
     
     if(sig.num > max.sig){
-      cmp.res <- rep(NA, sig.num); 
-      cmp.res[inx.imp] <- my.cmp.res;
       post.nm <- paste0(post.nm, " (top ", max.sig, ")");
     }
     # create the result dataframe,
