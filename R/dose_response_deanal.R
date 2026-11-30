@@ -254,12 +254,15 @@ ComputeContDoseLimmaResTable<-function(mSetObj=NA, p.thresh=0.05, coef.thresh=0.
     p.value <- res.all$P.Value;
   }
   
-  coef_res <- cor_res #fit_res[["coefficients"]][,2]
-  
-  #fc.mat <- res.all[,1:(colNum-4)];
-  #ave.fc <- apply(fc.mat, 1, mean);
-  
-  names(p.value) <- names(coef_res) <- rownames(res.all);
+  # Each feature's own coefficient, found by its name: the limma table is sorted by significance and the coefficients are in the data's
+  # order, so naming the coefficients by the table's rows paired almost every p-value with another feature's coefficient (in an e-waste
+  # example run, 5 of 150 significant features were the right ones).
+  if (is.null(names(cor_res)) || !all(rownames(res.all) %in% names(cor_res))) {
+    AddErrMsg("The dose coefficients cannot be matched to their features; run the dose-response analysis again.");
+    return(0);
+  }
+  coef_res <- cor_res[rownames(res.all)];
+  names(p.value) <- rownames(res.all);
   
   inx.unsig <- !(p.value <= p.thresh & abs(coef_res) >= coef.thresh);
   inx.up <- p.value <= p.thresh & coef_res >= coef.thresh;
@@ -444,6 +447,10 @@ doseRes$fc.thresh <- if (is.null(doseRes$fc.thresh) ||
                ifelse(doseRes$inx.down, "Sig_Down", "Unsig.")),
     stringsAsFactors = FALSE
   )
+  # Each point's feature, so the figure can be labelled and refined by name: the name each value carries itself, never a name taken by
+  # position from another table (the result table is sorted differently, and its row names by position named the wrong features).
+  feat <- names(doseRes$fc.log)
+  if (!is.null(feat) && length(feat) == nrow(df) && !anyNA(feat) && (is.null(names(doseRes$p.log)) || identical(feat, names(doseRes$p.log)))) df$feature <- feat
 
   counts  <- table(df$category)[c("Sig_Down","Sig_Up","Unsig.")]        # fixed order
   labels  <- paste0(c("Sig_Down","Sig_Up","Unsig."), " [", counts, "]")
