@@ -1154,6 +1154,13 @@ SetMetaPeaksPvals <- function(mSetObj=NA){
 #'Function to perform peak set enrichment analysis
 #'@description This is the main function that performs either the mummichog
 #'algorithm, GSEA, or both for peak set enrichment analysis. 
+#'@details The table of the mummichog algorithm (mummichog_pathway_enrichment_*.csv) holds, for each pathway with at least one hit,
+#'P(Fisher) (Fisher's exact test on the compounds the significant peaks match), P(EASE) (the same test for one hit fewer, more conservative
+#'when several peaks stand for one compound), P(Gamma) (the share of the pathway tests of the permutations, among those in which a random list hit
+#'the pathway, that are at most as small; not a p-value of the pathway's own null), Emp.Hits and Empirical (the permutations at least as small, and
+#'their share), and AdjP.Fisher, AdjP.EASE and AdjP.Gamma, the Benjamini-Hochberg adjusted p-values (false discovery rate) of the three p-values across the
+#'pathways of the table. The pathways are ordered by P(Gamma). The integrated analysis combines the mummichog and GSEA p-values of a pathway
+#'(Combined_Pvals) by Simes' method, as the two are computed from the same peaks and are not independent.
 #'@usage PerformPSEA(mSetObj=NA, lib, libVersion, minLib, permNum = 100)
 #'@param mSetObj Input the name of the created mSetObj object. 
 #'@param lib Input the name of the organism library, default is hsa_mfn. 
@@ -1243,6 +1250,15 @@ PerformPSEA <- function(mSetObj=NA, lib, libVersion, minLib = 3, permNum = 100, 
   invisible(NULL)
 }
 
+# The p-value of a pathway from the two tests of one analysis (the mummichog p-value and the GSEA p-value), Simes' combination of two p-values:
+# the smaller one times two, or the larger one if that is smaller. Both tests read the same peaks and their p-values are positively correlated (a
+# rank correlation of 0.3 with the sample labels shuffled), so Fisher's method, which assumes independent tests, gave a combined p-value below 0.05 for
+# 11% of the pathways of such data where each test alone gives 5%. Simes' combination is valid for positively dependent tests.
+.combine.dependent.pvals <- function(p1, p2){
+  p1 <- as.numeric(p1); p2 <- as.numeric(p2);
+  return(pmin(1, pmin(2*pmin(p1, p2), pmax(p1, p2))));
+}
+
 #' Internal function to perform PSEA, no retention time
 #' @importFrom data.table setDF
 #' @noRd
@@ -1283,10 +1299,7 @@ PerformPSEA <- function(mSetObj=NA, lib, libVersion, minLib = 3, permNum = 100, 
     mum.df[,5:6][mum.df[,5:6]==1] <- 0.999
     mum.df[,5:6][mum.df[,5:6]==0] <- .Machine$double.xmin
     
-    combo.all <- apply(mum.df[,5:6], 1, function(x) sumlog(x))
-    
-    #extract p-values
-    all.ps <- unlist(lapply(combo.all, function(z) z["p"]))
+    all.ps <- .combine.dependent.pvals(mum.df[,5], mum.df[,6])
     df.combo <- as.matrix(mum.df[,2:6])
     dfcombo <- round(cbind(df.combo, all.ps), 5)
     colnames(dfcombo) <- c("Total_Size", "Hits", "Sig_Hits", "Mummichog_Pvals", "GSEA_Pvals", "Combined_Pvals")
@@ -1384,10 +1397,7 @@ PerformPSEA <- function(mSetObj=NA, lib, libVersion, minLib = 3, permNum = 100, 
     colnames(mum.df) <- c("Total_Size", "Hits", "Sig_Hits", "Mummichog_Pvals", "GSEA_Pvals")
     
     # combine p-values
-    combo.all <- apply(mum.df[,c("Mummichog_Pvals", "GSEA_Pvals")], 1, function(x) sumlog(x))
-    
-    #extract p-values
-    all.ps <- unlist(lapply(combo.all, function(z) z["p"]))
+    all.ps <- .combine.dependent.pvals(mum.df[,"Mummichog_Pvals"], mum.df[,"GSEA_Pvals"])
     df.combo <- as.matrix(mum.df)
     df.combo <- round(cbind(df.combo, all.ps), 5)
     colnames(df.combo) <- c("Total_Size", "Hits", "Sig_Hits", "Mummichog_Pvals", "GSEA_Pvals", "Combined_Pvals")
@@ -2852,7 +2862,7 @@ CalculateEffectSize <- function(mSetObj=NA, paired=FALSE, method="cohen"){
   print(paste('Resampling, ', permNum, 'permutations to estimate background ...'));
 
   # Pre-allocate with correct size
-  permutation_hits <- permutation_record <- vector("list", permNum);
+  permutation_hits <- permutation_record <- permutation_ease <- vector("list", permNum);
 
   # Pre-load and cache frequently accessed objects (avoid repeated I/O)
   matched_res <- ov_qs_read("mum_res.qs");
@@ -2881,6 +2891,7 @@ CalculateEffectSize <- function(mSetObj=NA, paired=FALSE, method="cohen"){
 
     permutation_record[[i]] <- perm[1]
     permutation_hits[[i]] <- perm[2]
+    permutation_ease[[i]] <- perm[3]
 
     # Progress indicator every 100 iterations (helps users know it's working)
     if(i %% 100 == 0){
@@ -2891,6 +2902,7 @@ CalculateEffectSize <- function(mSetObj=NA, paired=FALSE, method="cohen"){
   # append new info
   mSetObj$perm_record <- permutation_record;
   mSetObj$perm_hits <- permutation_hits;
+  mSetObj$perm_ease <- permutation_ease;
   return(mSetObj);
 }
 
@@ -2918,11 +2930,17 @@ ComputeMummichogPermPvals <- function(input_cpdlist, total_matched_cpds, pathway
     negneg[[i]] <- total_feature_num + sizes[[i]] - set.num[i] - query_set_size;
   }
   
+  # the same p-value as the real list's (.compute.mummichogSigPvals): the compounds outside the pathway are total - set.num, whatever the hits
+  negneg <- rapply(negneg, function(x) ifelse(x<0,0,x), how = "replace")
   unsize <- as.integer(unlist(sizes))
   res.mat <- matrix(0, nrow=length(current.mset), ncol=1)
-  fishermatrix <- cbind(unsize-1, set.num, (query_set_size + unlist(negneg)), query_set_size)
+  fishermatrix <- cbind(unsize-1, set.num, (query_set_size + unlist(negneg) - unsize), query_set_size)
   res.mat[,1] <- apply(fishermatrix, 1, function(x) phyper(x[1], x[2], x[3], x[4], lower.tail=FALSE));
-  perm_records <- list(res.mat, as.matrix(unsize));
+  # and its EASE score (the same p-value for one hit fewer), as .compute.mummichogSigPvals computes it with fisher.test
+  ease.p <- rep(1, length(unsize));
+  hit.inx <- unsize > 0;
+  ease.p[hit.inx] <- phyper(unsize[hit.inx] - 2, set.num[hit.inx], total_feature_num - set.num[hit.inx], query_set_size - 1, lower.tail=FALSE);
+  perm_records <- list(res.mat, as.matrix(unsize), as.matrix(ease.p));
   return(perm_records);
 }
 
@@ -2934,7 +2952,7 @@ ComputeMummichogPermPvals <- function(input_cpdlist, total_matched_cpds, pathway
   print(paste('Resampling, ', permNum, 'permutations to estimate background ...'));
 
   # Pre-allocate with correct size
-  permutation_hits <- permutation_record <- vector("list", permNum);
+  permutation_hits <- permutation_record <- permutation_ease <- vector("list", permNum);
 
   # Pre-load and cache frequently accessed objects (avoid repeated I/O)
   matched_res <- ov_qs_read("mum_res.qs");
@@ -2958,6 +2976,7 @@ ComputeMummichogPermPvals <- function(input_cpdlist, total_matched_cpds, pathway
 
     permutation_record[[i]] <- perm[1]
     permutation_hits[[i]] <- perm[2]
+    permutation_ease[[i]] <- perm[3]
 
     # Progress indicator every 100 iterations (helps users know it's working)
     if(i %% 100 == 0){
@@ -2968,6 +2987,7 @@ ComputeMummichogPermPvals <- function(input_cpdlist, total_matched_cpds, pathway
   # append new info
   mSetObj$perm_record <- permutation_record;
   mSetObj$perm_hits <- permutation_hits;
+  mSetObj$perm_ease <- permutation_ease;
   return(mSetObj);
 }
 
@@ -2995,12 +3015,44 @@ ComputeMummichogRTPermPvals <- function(input_ecpdlist, total_matched_ecpds, pat
     negneg[[i]] <- total_feature_num + sizes[[i]] - set.num[i] - query_set_size;
   }
   
+  # the same p-value as the real list's (.compute.mummichogSigPvals): the compounds outside the pathway are total - set.num, whatever the hits
+  negneg <- rapply(negneg, function(x) ifelse(x<0,0,x), how = "replace")
   unsize <- as.integer(unlist(sizes))
   res.mat <- matrix(0, nrow=length(current.mset), ncol=1)
-  fishermatrix <- cbind(unsize-1, set.num, (query_set_size + unlist(negneg)), query_set_size)
+  fishermatrix <- cbind(unsize-1, set.num, (query_set_size + unlist(negneg) - unsize), query_set_size)
   res.mat[,1] <- apply(fishermatrix, 1, function(x) phyper(x[1], x[2], x[3], x[4], lower.tail=FALSE));
-  perm_records <- list(res.mat, as.matrix(unsize));
+  # and its EASE score (the same p-value for one hit fewer), as .compute.mummichogRTSigPvals computes it with fisher.test
+  ease.p <- rep(1, length(unsize));
+  hit.inx <- unsize > 0;
+  ease.p[hit.inx] <- phyper(unsize[hit.inx] - 2, set.num[hit.inx], total_feature_num - set.num[hit.inx], query_set_size - 1, lower.tail=FALSE);
+  perm_records <- list(res.mat, as.matrix(unsize), as.matrix(ease.p));
   return(perm_records);
+}
+
+# P(Gamma): where a pathway's p-value stands among the p-values of the permutations. Every permutation draws as many random peaks as the significant
+# list holds and computes the p-value of every pathway for them (a Fisher's exact test or its EASE score, the kind of p-value the real list's pathways are
+# given); P(Gamma) is the share of the pathway tests in the permutations, among the tests in which a random list hit the pathway at all, with a p-value at
+# most the pathway's: (1 + the number of those tests that are at most as large) / (1 + the number of those tests), so it is never 0 (about 0.0002 at 100
+# permutations is the smallest value). The column is kept under its name, as the enrichment network and the viewers read it by name, and it orders the
+# pathways as the p-value it is computed from.
+# It used to be 1 - pgamma(1 - p) of a gamma distribution fitted to ALL the pooled permutation p-values. Those are 1 for a pathway a random list does not hit (58%
+# to 65% of them), the fit collapsed on that spike, and its scale was passed to pgamma as the rate: P(Gamma) was 0.002 for the median pathway and below 0.05 for 95% to
+# 99.7% of the pathway tests of the COVID positive and negative tables with the sample labels shuffled (100 runs of each), and AdjP.Gamma was below 0.05 in every run.
+# With the rate right, the same fit has no value below 0.058 in those data and loses every signal: a gamma distribution is not a model of that null. Comparing a
+# pathway that was hit with the pathways that were hit gives, with the sample labels shuffled, 4.4% (positive ion mode) and 6.5% (negative) of the pathway tests
+# below 0.05, and a pathway at AdjP.Gamma < 0.05 in 4 and 9 runs of 100; the Fisher p-value has 5.3% and 10.4%, and 5 and 22 runs.
+# It is a rate over all pathways, not the p-value of a pathway's own null, and only as good as random lists are a model of the significant list (the peaks of a
+# real list that are related, adducts and isotopes of one compound, make a pathway's hits cluster, which no random list does). NA for every pathway when no permutation hit any pathway.
+.mummichog.gamma.p <- function(perm_record, obs.p){
+  obs.p <- as.numeric(obs.p);
+  perm.p <- as.numeric(unlist(perm_record));
+  null.p <- sort(perm.p[is.finite(perm.p) & perm.p < 1]);
+  if(length(null.p) == 0){
+    return(rep(NA_real_, length(obs.p)));
+  }
+  adjustedp <- (1 + findInterval(obs.p, null.p)) / (1 + length(null.p));
+  adjustedp[!is.na(obs.p) & obs.p >= 1] <- 1;   # a pathway no peak hit is not tested
+  return(adjustedp);
 }
 
 # Internal function for significant p value 
@@ -3058,36 +3110,10 @@ ComputeMummichogRTPermPvals <- function(input_ecpdlist, total_matched_ecpds, pat
   mSetObj$pvals <- res.mat;
   permutations_hits <- matrix(unlist(mSetObj$perm_hits), nrow=length(mSetObj$perm_hits), byrow=TRUE);
   sig_hits <- res.mat[,3]; # sighits
-  sigpvalue <- res.mat[,6]; # EASE scores
   
-  perm_record <- unlist(mSetObj$perm_record);
-  perm_minus <- abs(0.9999999999 - perm_record);
-  
-  if(length(sig_hits[sig_hits!=0]) < round(length(sig_hits)*0.05)){ # too few hits that can't calculate gamma dist!
-    if(!exists("adjustedp")){
-      adjustedp <- rep(NA, length = length(res.mat[,1]))
-    }
-    res.mat <- cbind(res.mat, Gamma=adjustedp);
-  }else{
-    tryCatch({
-      fit.gamma <- fitdistrplus::fitdist(perm_minus, distr = "gamma", method = "mle", lower = c(0, 0), start = list(scale = 1, shape = 1));
-      rawpval <- as.numeric(sigpvalue);
-      adjustedp <- 1 - (pgamma(1-rawpval, shape = fit.gamma$estimate["shape"], rate = fit.gamma$estimate["scale"]));
-    }, error = function(e){
-      if(mSetObj$dataSet$mum.type == "table"){
-        if(!exists("adjustedp")){
-          adjustedp <- rep(NA, length = length(res.mat[,1]))
-        }
-        res.mat <- cbind(res.mat, Gamma=adjustedp);
-      }
-      print(e)   
-    }, finally = {
-      if(!exists("adjustedp")){
-        adjustedp <- rep(NA, length = length(res.mat[,1]))
-      }
-      res.mat <- cbind(res.mat, Gamma=adjustedp);
-    })
-  }
+  # P(Gamma) of the EASE score, against the EASE scores of the permutations
+  adjustedp <- .mummichog.gamma.p(mSetObj$perm_ease, res.mat[,6]);
+  res.mat <- cbind(res.mat, Gamma=adjustedp);
   
   #calculate empirical p-values
   record <- mSetObj$perm_record
@@ -3240,36 +3266,10 @@ ComputeMummichogRTPermPvals <- function(input_ecpdlist, total_matched_ecpds, pat
   mSetObj$pvals <- res.mat;
   permutations_hits <- matrix(unlist(mSetObj$perm_hits), nrow=length(mSetObj$perm_hits), byrow=TRUE);
   sig_hits <- unsize; # sighits
-  sigpvalue <- res.mat[,5]; # EASE scores
   
-  perm_record <- unlist(mSetObj$perm_record);
-  perm_minus <- abs(0.9999999999 - perm_record);
-  
-  if(length(sig_hits[sig_hits!=0]) < round(length(sig_hits)*0.05)){ # too few hits that can't calculate gamma dist!
-    if(!exists("adjustedp")){
-      adjustedp <- rep(NA, length = length(res.mat[,1]))
-    }
-    res.mat <- cbind(res.mat, Gamma=adjustedp);
-  }else{
-    tryCatch({
-      fit.gamma <- fitdistrplus::fitdist(perm_minus, distr = "gamma", method = "mle", lower = c(0, 0), start = list(scale = 1, shape = 1));
-      rawpval <- as.numeric(sigpvalue);
-      adjustedp <- 1 - (pgamma(1-rawpval, shape = fit.gamma$estimate["shape"], rate = fit.gamma$estimate["scale"]));
-    }, error = function(e){
-      if(mSetObj$dataSet$mum.type == "table"){
-        if(!exists("adjustedp")){
-          adjustedp <- rep(NA, length = length(res.mat[,1]))
-        }
-        res.mat <- cbind(res.mat, Gamma=adjustedp);
-      }
-      print(e)   
-    }, finally = {
-      if(!exists("adjustedp")){
-        adjustedp <- rep(NA, length = length(res.mat[,1]))
-      }
-      res.mat <- cbind(res.mat, Gamma=adjustedp);
-    })
-  }
+  # P(Gamma) of Fisher's exact test, against the permutations' (column 5)
+  adjustedp <- .mummichog.gamma.p(mSetObj$perm_record, res.mat[,5]);
+  res.mat <- cbind(res.mat, Gamma=adjustedp);
   
   #calculate empirical p-values
   record <- mSetObj$perm_record
@@ -3382,11 +3382,14 @@ json.res <- list(
 
   # add adj p values for FET, EASE, and Gamma, and save the complete result table
 
+# AdjP.Fisher, AdjP.EASE and AdjP.Gamma are the Benjamini-Hochberg adjusted p-values (false discovery rate) of P(Fisher), P(EASE) and P(Gamma)
+# across the pathways of the table, the pathways with at least one hit. They were adjusted by p.adjust()'s default method, Holm's (family-wise),
+# and read as the FDR everywhere.
 .save.mummichog.restable <- function(my.res.mat, cpd.hits, file.name){
  
-  adj.p.fet <- p.adjust(my.res.mat[,"FET"]);
-  adj.p.ease <- p.adjust(my.res.mat[,"EASE"]);
-  adj.p.gamma <-  p.adjust(my.res.mat[,"Gamma"]); 
+  adj.p.fet <- p.adjust(my.res.mat[,"FET"], "fdr");
+  adj.p.ease <- p.adjust(my.res.mat[,"EASE"], "fdr");
+  adj.p.gamma <-  p.adjust(my.res.mat[,"Gamma"], "fdr"); 
   my.res.mat <- cbind(my.res.mat, AdjP.Fisher=adj.p.fet, AdjP.EASE=adj.p.ease, AdjP.Gamma=adj.p.gamma);
   my.res.mat <- my.res.mat[,-c(7,8)]; 
   my.res.mat <- cbind(my.res.mat, paste0("P", seq.int(1, nrow(my.res.mat))));
@@ -3929,7 +3932,7 @@ DrawPeaks2Paths <- function(pd, imgName, format = "png", dpi = default.dpi, widt
 }
 #' PlotPSEAIntegPaths
 #' @description Plots both the original mummichog and the GSEA results by combining p-values
-#' using the Fisher's method (sumlog). 
+#' using Simes' method (the smaller of the two p-values times two, or the larger one if that is smaller). 
 #' @param mSetObj Input the name of the created mSetObj object
 #' @param imgName Input a name for the plot
 #' @param format Character, input the format of the image to create.

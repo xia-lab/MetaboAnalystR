@@ -44,7 +44,7 @@ mummichog algorithm to annotate on the plot.}
 }
 \description{
 Plots both the original mummichog and the GSEA results by combining p-values
-using the Fisher's method (sumlog).
+using Simes' method (the smaller of the two p-values times two, or the larger one if that is smaller).
 }
 \author{
 Jasmine Chong, Jeff Xia \email{jeff.xia@mcgill.ca}

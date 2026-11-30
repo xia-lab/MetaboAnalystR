@@ -491,8 +491,8 @@ CreateMummichogAnalysisDoc<-function(mSetObj=NA){
                "(isotopes/adducts). These tentative compounds are then mapped onto known metabolic pathways for the selected organism. ",
                "For each pathway, a hypergeometric p-value is calculated.",
                " 2) Step 1 is repeated multiple times to calculate the null distribution of p-values for all pathways, and ",
-               "is modeled as a Gamma distribution. 3) Following this, the significant m/z features are used to calculate the p-values for each pathway (Step 1).",
-               " These p-values are then adjusted for the permutations. \n");
+               "is the reference for P(Gamma), the share of those p-values (of pathways a random list hit) that are at most as small. 3) Following this, the significant m/z features are used to calculate the p-values for each pathway (Step 1).",
+               " These p-values are then compared with the permutations (P(Gamma)) and adjusted for multiple testing (Benjamini-Hochberg false discovery rate, AdjP). \n");
     cat(descr, file=rnwFile, append=TRUE);
     
     # Because mummi.resmat is created for meta-analysis
@@ -519,7 +519,7 @@ CreateMummichogAnalysisDoc<-function(mSetObj=NA){
     descr <- c("\\subsection{Mummichog Pathway Analysis Results Table}\n",
                "The output of the mummichog analysis consists of a table of results containing ranked pathways that are enriched in ",
                "the user-uploaded data. The table includes the total number of hits per pathway (all, significant, and expected), the raw p-values (",
-               "Hypergeometric), and the p-value modeled on user data using a Gamma distribution. \n");
+               "Hypergeometric), P(Gamma) from the permutations, and the Benjamini-Hochberg adjusted p-values (AdjP). \n");
     cat(descr, file=rnwFile, append=TRUE);
     
     univROCtable<-c("<<echo=false, results=tex>>=",
@@ -568,10 +568,10 @@ CreateMummichogAnalysisDoc<-function(mSetObj=NA){
   
   if(!is.null(mSetObj$integ.resmat)){
     descr <- c("\\section{Meta-Analysis of mummichog and GSEA results}\n",
-               "The MS Peaks to Paths module uses the (Fisher's method) for combining the mummichog and GSEA p-values.", 
+               "The MS Peaks to Paths module uses Simes' method for combining the mummichog and GSEA p-values, which are computed from the same peaks and are not independent.", 
                "It takes the raw p-values per pathway to perform p-value combination.",
                "The Integrated MS Peaks to Paths plot below summarizes the results of the", 
-               " Fisher's method for combining mummichog (y-axis) and GSEA (x-axis) p-values. ",
+               " Simes' method for combining mummichog (y-axis) and GSEA (x-axis) p-values. ",
                "The size and color of the circles correspond to their transformed combined p-values.",
                " Large and red circles are considered the most perturbed pathways.",
                " The blue and pink areas highlight the significant pathways based on either GSEA ",

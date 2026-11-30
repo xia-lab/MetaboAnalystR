@@ -22,6 +22,15 @@ or metabolite set.}
 This is the main function that performs either the mummichog
 algorithm, GSEA, or both for peak set enrichment analysis.
 }
+\details{
+The table of the mummichog algorithm (mummichog_pathway_enrichment_*.csv) holds, for each pathway with at least one hit,
+P(Fisher) (Fisher's exact test on the compounds the significant peaks match), P(EASE) (the same test for one hit fewer, more conservative
+when several peaks stand for one compound), P(Gamma) (the share of the pathway tests of the permutations, among those in which a random list hit
+the pathway, that are at most as small; not a p-value of the pathway's own null), Emp.Hits and Empirical (the permutations at least as small, and
+their share), and AdjP.Fisher, AdjP.EASE and AdjP.Gamma, the Benjamini-Hochberg adjusted p-values (false discovery rate) of the three p-values across the
+pathways of the table. The pathways are ordered by P(Gamma). The integrated analysis combines the mummichog and GSEA p-values of a pathway
+(Combined_Pvals) by Simes' method, as the two are computed from the same peaks and are not independent.
+}
 \author{
 Jasmine Chong, Jeff Xia \email{jeff.xia@mcgill.ca}
 McGill University, Canada
