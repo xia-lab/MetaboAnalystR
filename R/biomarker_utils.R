@@ -3661,9 +3661,10 @@ GetImpFeatureMat <- function(mSetObj=NA, feat.outp, bestFeatNum){
 
 Get.VIP <- function(pls.obj, comp=2){
   # only use the top two comps
-  b <- c(pls.obj$Yloadings)[1:comp];
+  # each component's Y-variance summed over the responses (a caret::plsda model codes the classes as one column each, so Yloadings is classes x components)
+  b2 <- colSums(matrix(pls.obj$Yloadings, ncol = ncol(pls.obj$scores))^2)[1:comp];
   T <- pls.obj$scores[,1:comp, drop = FALSE]
-  SS <- b^2 * colSums(T^2)
+  SS <- b2 * colSums(T^2)
   W <- pls.obj$loading.weights[,1:comp, drop = FALSE]
   Wnorm2 <- colSums(W^2);
   SSW <- sweep(W^2, 2, SS / Wnorm2, "*")
