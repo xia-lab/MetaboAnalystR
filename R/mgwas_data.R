@@ -42,7 +42,7 @@ QueryExposure <- function(mSetObj=NA, itemsStr){
     # update col names
   res <- res %>%
   group_by(across(-p_value)) %>%
-  slice_min(p_value, with_ties = FALSE) %>%
+  slice_min(as.numeric(p_value), with_ties = FALSE) %>%   # p_value is already formatted text here: the smallest NUMBER, not the first string
   ungroup()# remove duplicates introduce by mistake notes
   res = as.data.frame(res)
  
