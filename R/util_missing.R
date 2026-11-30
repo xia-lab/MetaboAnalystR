@@ -33,6 +33,12 @@ my.impute.missing <- function(mSetObj = NA,
     int.mat <- latest$data
     cls.auto <- latest$cls
   }
+  ## On a linear scale a zero is a missing value (a peak table writes an undetected peak as 0), as the LoD replacement has always read it:
+  ## every method fills it, not only the LoD. KNN, QRILC, mean, median and half-minimum filled only NA and left the zeros as measured values.
+  ## A table on a log scale keeps its zeros: they are values there.
+  if (!.valueScaleIsLog(mSetObj)) {
+    int.mat[!is.na(int.mat) & int.mat == 0] <- NA
+  }
   new.mat <- msg <- NULL;
   
   if (!is.null(mSetObj$dataSet$meta.info) && ncol(mSetObj$dataSet$meta.info) >= 1) {
