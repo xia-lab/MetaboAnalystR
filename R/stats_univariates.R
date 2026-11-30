@@ -781,10 +781,12 @@ Volcano.Anal <- function(mSetObj=NA, paired=FALSE, fcthresh,
   inx.up <- mSetObj$analSet$fc$inx.up;
   inx.down <- mSetObj$analSet$fc$inx.down;
   
-  # subset inx.p to inx.up/down
-  keep.inx <- names(inx.p) %in% names(inx.up)
-  inx.p <- inx.p[keep.inx]
-  p.log <- p.log[keep.inx]
+  # each fold change's p-value is found by its feature's name: the t-tests run on the normalized table, the fold
+  # changes on the row-normalized one, which can hold fewer features (the ratio features of a ratio normalization
+  # are only in the former; a feature with no positive value is dropped from the latter)
+  p.value <- p.value[names(fc.all)]
+  inx.p <- inx.p[names(fc.all)]
+  p.log <- p.log[names(fc.all)]
   
   # create named sig table for display
   inx.imp <- (inx.up | inx.down) & inx.p;
