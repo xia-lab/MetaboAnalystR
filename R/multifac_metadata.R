@@ -359,7 +359,7 @@ Read.TextDataTs <- function(mSetObj=NA, filePath, format="rowu"){
   
   dat <- .readDataTable(filePath);
   
-  if(class(dat) == "try-error" || ncol(dat) == 1){
+  if(!is.data.frame(dat) || nrow(dat) == 0 || ncol(dat) <= 1){
     AddErrMsg("Data format error. Failed to read in the data!");
     AddErrMsg("Make sure the data table is saved as comma separated values (.csv) format!");
     AddErrMsg("Please also check the followings: ");

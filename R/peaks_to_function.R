@@ -101,7 +101,11 @@ Read.PeakListData <- function(mSetObj=NA, filename = NA,
 
   file_name <- tools::file_path_sans_ext(basename(filename))
   mumDataContainsPval = 1; #whether initial data contains pval or not
-  input <- as.data.frame(.readDataTable(filename));
+  input <- .readDataTable(filename);
+  if(!is.data.frame(input) || nrow(input) == 0 || ncol(input) == 0){
+    return(0);
+  }
+  input <- as.data.frame(input);
   colnames(input) <- .canon.peak.cols(colnames(input));
   user_cols <- colnames(input);
   mummi.cols <- c("m.z", "p.value", "t.score", "r.t")

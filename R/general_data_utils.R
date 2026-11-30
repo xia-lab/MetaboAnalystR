@@ -452,6 +452,10 @@ Read.TextData <- function(mSetObj=NA, filePath, format="rowu",
     dat <- .readDataTable(filePath);
   }
 
+  if(!is.data.frame(dat) || nrow(dat) == 0 || ncol(dat) == 0){
+    return(0);
+  }
+
   msg <- NULL;
   
     if(substring(format,1,3)=="row"){ # sample in row
