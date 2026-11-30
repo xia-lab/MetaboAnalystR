@@ -2223,7 +2223,8 @@ OPLSR.Anal<-function(mSetObj=NA, reg=FALSE, ortho.num=NA){
       if(file.exists(paste0(rpath, "rscripts/MetaboAnalystR/R/stats_opls.R"))){
         source(paste0(rpath, "rscripts/MetaboAnalystR/R/stats_opls.R"), local = FALSE)
       }
-      res <- perform_opls(input$data, input$cls, predI=1, permI=0, orthoI=input$ortho.num, crossvalI=input$cv.num)
+      # centred: the normalized matrix is centred only when a feature scaling was applied; scaleC = "none" fitted a matrix with no scaling on its raw means
+      res <- perform_opls(input$data, input$cls, predI=1, permI=0, orthoI=input$ortho.num, crossvalI=input$cv.num, scaleC="center")
       ov_qs_save(res, bridge_out, preset = "fast")
     },
     args = list(wd = getwd(), bridge_in = bridge_in, bridge_out = bridge_out),
@@ -2700,7 +2701,8 @@ OPLSDA.Permut<-function(mSetObj=NA, num=100){
       if(file.exists(paste0(rpath, "rscripts/MetaboAnalystR/R/stats_opls.R"))){
         source(paste0(rpath, "rscripts/MetaboAnalystR/R/stats_opls.R"), local = FALSE)
       }
-      res <- perform_opls(input$data, input$cls, predI=1, permI=input$perm.num, orthoI=NA, crossvalI=input$cv.num)
+      # centred: the normalized matrix is centred only when a feature scaling was applied; scaleC = "none" fitted a matrix with no scaling on its raw means
+      res <- perform_opls(input$data, input$cls, predI=1, permI=input$perm.num, orthoI=NA, crossvalI=input$cv.num, scaleC="center")
       ov_qs_save(res, bridge_out, preset = "fast")
     },
     args = list(wd = getwd(), bridge_in = bridge_in, bridge_out = bridge_out),
