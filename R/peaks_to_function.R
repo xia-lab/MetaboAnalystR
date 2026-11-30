@@ -1026,7 +1026,9 @@ SanityCheckMummichogData <- function(mSetObj=NA){
 }
 
 #'Set the cutoff for mummichog analysis
-#'@description Set the p-value cutoff for mummichog analysis.
+#'@description Take a share of the peaks as the significant list: the floor(fraction x number of peaks) peaks with the smallest p-values,
+#'a tie in the p-value broken by the larger |t|, the rest by the order of the list. The list holds exactly that many peaks, also where many peaks
+#'share the p-value of the last one (the Benjamini-Hochberg values of a table tie in long runs); the cutoff recorded is the p-value of the last peak taken.
 #'@param mSetObj Input the name of the created mSetObj.
 #'@param fraction fraction value for mummichog running
 #'@author Jasmine Chong, Jeff Xia \email{jeff.xia@mcgill.ca}
@@ -1049,40 +1051,31 @@ SetMummichogPvalFromPercent <- function(mSetObj=NA, fraction){
   }
   frac <- max(min(frac, 1), 0)
   
-  pvec <- suppressWarnings(as.numeric(ndat[, "p.value"]))
-  keep <- is.finite(pvec)
-  if(!any(keep)){
+  pvec <- suppressWarnings(as.numeric(ndat[, 1]))
+  if(!any(is.finite(pvec))){
     AddErrMsg("No valid p-values found to compute percentile cutoff.")
     return(0)
   }
-  pvec <- sort(pvec[keep], decreasing = FALSE)
-  n <- max(1, floor(frac * length(pvec)))
-  n <- min(n, length(pvec))
-  maxp <- pvec[n]
+  n <- max(1, floor(frac * sum(is.finite(pvec))))
+  n <- min(n, sum(is.finite(pvec)))
+  maxp <- pvec[.mummichog.rank(ndat)][n]
   
-  # Snap to coarse cutoffs for legacy/default behavior in UI.
-  maxp <- ifelse(maxp > 0.2, 0.2,
-                 ifelse(maxp > 0.15, 0.15,
-                        ifelse(maxp > 0.1, 0.1,
-                               ifelse(maxp > 0.05, 0.05,
-                                      ifelse(maxp > 0.01, 0.01,
-                                             ifelse(maxp > 0.005, 0.005, 0.001))))))
-  
-  mSetObj$dataSet$cutoff <- maxp
-  .set.mSet(mSetObj);
-  return(SetMummichogPval(NA, maxp));
+  return(SetMummichogPval(mSetObj, maxp, n.top=n));
 }
 
 #'Set the cutoff for mummichog analysis
-#'@description Set the p-value cutoff for mummichog analysis.
+#'@description Set the p-value cutoff for mummichog analysis: the peaks with a p-value at or below the cutoff are the significant list.
 #'@param mSetObj Input the name of the created mSetObj.
 #'@param cutoff cutoff value for mummichog running
+#'@param n.top NULL (default), or the number of peaks to take: then the list is exactly the n.top peaks with the smallest p-values (a tie in
+#'the p-value broken by the larger |t|, the rest by the order of the list), also where more peaks share the p-value of the last one; the cutoff is
+#'only recorded.
 #'@author Jasmine Chong, Jeff Xia \email{jeff.xia@mcgill.ca}
 #'McGill University, Canada
 #'License: MIT
 #'@export
 
-SetMummichogPval <- function(mSetObj=NA, cutoff){
+SetMummichogPval <- function(mSetObj=NA, cutoff, n.top=NULL){
   
   mSetObj <- .get.mSet(mSetObj);
 
@@ -1094,7 +1087,11 @@ SetMummichogPval <- function(mSetObj=NA, cutoff){
   
   ref_mzlist <- ndat[,2];
   if(mSetObj$paramSet$mumDataContainsPval == 1){
-    my.inx <- ndat[,1] <= cutoff;
+    if(is.null(n.top)){
+      my.inx <- ndat[,1] <= cutoff;
+    }else{
+      my.inx <- seq_len(nrow(ndat)) %in% .mummichog.rank(ndat)[seq_len(min(n.top, nrow(ndat)))];
+    }
     input_mzlist <- ref_mzlist[my.inx];
     # note, most of peaks are assumed to be not changed significantly, more than 25% should be warned
     
@@ -4442,6 +4439,12 @@ GetECMsg <- function(mSetObj=NA){
 }
 
 
+# The p-value cutoff the peak list starts from: the one that takes the top 10% of the peaks (or 2,000 of a list of more than 4,000 whose 2,000th peak has p < 0.05).
+# The peaks are ranked by p-value, a tie broken by the larger |t| (.mummichog.rank). The cutoff is the p-value of the last peak taken, written in as few digits as
+# still takes exactly that peak and no other, so the list holds exactly that many peaks unless several peaks share the p-value of the last one: the p-values of a table
+# are Benjamini-Hochberg values, which tie in long runs, and then the cutoff takes whichever of the whole run or the peaks before it is nearer the count wanted.
+# It used to be the p-value of the peak after the last one, rounded DOWN to a grid whose smallest value is 1e-5: a run of tied peaks took 15.6% of a list for the top 10%,
+# and a list whose peaks barely differ (every p-value near 1) took none, and stopped with "No significant features were found based on the current cutoff".
 GetDefaultPvalCutoff <- function(mSetObj=NA){
 
   mSetObj <- .get.mSet(); 
@@ -4450,36 +4453,78 @@ GetDefaultPvalCutoff <- function(mSetObj=NA){
   if(peakFormat %in% c("rmp", "rmt")){
     maxp <- 0;
   }else{
-    pvals <- c(0.25, 0.2, 0.15, 0.1, 0.05, 0.01, 0.005, 0.001, 0.0005, 0.0001, 0.00005, 0.00001)
     ndat <- mSetObj$dataSet$mummi.proc;
     
     ### Handle something very wrong for mass table
     if(is.null(ndat)){
       res <- PerformFastUnivTests(mSetObj$dataSet$norm, mSetObj$dataSet$cls, var.equal=TRUE);
       res$p.value <- p.adjust(res$p.value, "fdr")
-      ndat <- res[order(res[,2]),];
-      n <- floor(0.1*length(ndat[,2]))
-      cutoff <- ndat[n+1,2]
+      pvals <- as.numeric(res$p.value);
     } else {
-      n <- floor(0.1*length(ndat[,"p.value"]))
-      cutoff <- ndat[n+1,1]
+      pvals <- as.numeric(ndat[,1]);
     }
+    pvals <- sort(pvals[is.finite(pvals)]);
+    n <- floor(0.1*length(pvals))
     
-    if(nrow(ndat) > 4000) {
+    if(length(pvals) > 4000) {
       # ensure enough sig peaks included AND ratio < 50%
-      if(n < 2000 & ndat[2000,"p.value"] < 0.05) {
-        cutoff <- ndat[2001,"p.value"]
-        return(signif(cutoff, 1))
+      if(n < 2000 & pvals[2000] < 0.05) {
+        n <- 2000;
       }
     }
-    
-    if(!any(pvals <= cutoff)){
-      maxp <- 0.00001
-    }else{
-      maxp <- max(pvals[pvals <= cutoff])
-    }
+    maxp <- .mummichog.cutoff.for.count(pvals, n);
   }
   return(maxp)
+}
+
+# The cutoff p (peaks with p <= cutoff are taken) that takes n of the peaks whose sorted p-values are pvals. Where the p-value of the n-th peak is shared with others
+# (a run of ties), the cutoff takes the run or the peaks before it, whichever is nearer n: the run only if it is at most twice n, the peaks before it only if they
+# are at least 11 and 1% of the list; and 0 (a cutoff that takes no peak: p-values that do not tell the peaks apart do not tell a top share) if neither is.
+.mummichog.cutoff.for.count <- function(pvals, n){
+  N <- length(pvals);
+  n <- min(max(1, n), N);
+  lo <- pvals[n];
+  up.n <- sum(pvals <= lo);     # the peaks taken at the p-value of the n-th
+  if(up.n > n){                 # a run of ties holds the n-th peak
+    dn.n <- sum(pvals < lo);    # the peaks taken at a cutoff just below the run
+    up.ok <- up.n <= 2*n;
+    dn.ok <- dn.n >= max(11, 0.01*N);
+    if(dn.ok & (!up.ok | (n - dn.n) < (up.n - n))){
+      lo <- pvals[dn.n];
+      n <- dn.n;
+    }else if(up.ok){
+      n <- up.n;
+    }else{
+      return(0);
+    }
+  }
+  hi <- if(n < N) pvals[n + 1] else Inf;
+  return(.mummichog.round.up(lo, hi));
+}
+
+# The shortest decimal c with lo <= c < hi (1 to 6 significant digits), else lo itself.
+.mummichog.round.up <- function(lo, hi){
+  if(!is.finite(lo) || lo <= 0){
+    return(lo);
+  }
+  e <- floor(log10(lo));
+  for(d in 1:6){
+    sc <- 10^(d - 1 - e);
+    cand <- ceiling(lo*sc*(1 - 1e-12))/sc;
+    if(cand >= lo && cand < hi){
+      return(cand);
+    }
+  }
+  return(lo);
+}
+
+# The order of the peaks of a list for taking a share of them: by p-value, a tie broken by the larger |t| (a missing t counts as 0), the rest by the list's own order.
+.mummichog.rank <- function(ndat){
+  pv <- suppressWarnings(as.numeric(ndat[,1]));
+  tcol <- intersect(c("t.score", "t_score", "tscore", "score"), colnames(ndat));
+  tv <- if(length(tcol) > 0) suppressWarnings(as.numeric(ndat[[tcol[1]]])) else rep(0, length(pv));
+  tv[!is.finite(tv)] <- 0;
+  return(order(pv, -abs(tv)));
 }
 
 GetDefaultRTTol <- function(mSetObj=NA){

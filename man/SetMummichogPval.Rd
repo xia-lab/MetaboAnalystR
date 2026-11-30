@@ -4,15 +4,19 @@
 \alias{SetMummichogPval}
 \title{Set the cutoff for mummichog analysis}
 \usage{
-SetMummichogPval(mSetObj = NA, cutoff)
+SetMummichogPval(mSetObj = NA, cutoff, n.top = NULL)
 }
 \arguments{
 \item{mSetObj}{Input the name of the created mSetObj.}
 
 \item{cutoff}{cutoff value for mummichog running}
+
+\item{n.top}{NULL (default), or the number of peaks to take: then the list is exactly the n.top peaks with the smallest p-values (a tie in
+the p-value broken by the larger |t|, the rest by the order of the list), also where more peaks share the p-value of the last one; the cutoff is
+only recorded.}
 }
 \description{
-Set the p-value cutoff for mummichog analysis.
+Set the p-value cutoff for mummichog analysis: the peaks with a p-value at or below the cutoff are the significant list.
 }
 \author{
 Jasmine Chong, Jeff Xia \email{jeff.xia@mcgill.ca}

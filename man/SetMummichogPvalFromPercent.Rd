@@ -12,7 +12,9 @@ SetMummichogPvalFromPercent(mSetObj = NA, fraction)
 \item{fraction}{fraction value for mummichog running}
 }
 \description{
-Set the p-value cutoff for mummichog analysis.
+Take a share of the peaks as the significant list: the floor(fraction x number of peaks) peaks with the smallest p-values,
+a tie in the p-value broken by the larger |t|, the rest by the order of the list. The list holds exactly that many peaks, also where many peaks
+share the p-value of the last one (the Benjamini-Hochberg values of a table tie in long runs); the cutoff recorded is the p-value of the last peak taken.
 }
 \author{
 Jasmine Chong, Jeff Xia \email{jeff.xia@mcgill.ca}
