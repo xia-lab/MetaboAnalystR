@@ -840,6 +840,10 @@ Read.PeakList<-function(mSetObj=NA, foldername="upload"){
 #'@param msg Error message to print 
 #'@export
 AddErrMsg <- function(msg){
+  # the message holders are created by the session init on the web; make the call safe in a
+  # plain R session (an error path must never itself error with "object not found")
+  if(!exists("current.msg", envir = .GlobalEnv)) current.msg <<- character(0);
+  if(!exists("err.vec", envir = .GlobalEnv)) err.vec <<- character(0);
   current.msg <<- c(current.msg, msg);
   err.vec <<- c(err.vec, msg);
   message("[ERROR] ", msg);
