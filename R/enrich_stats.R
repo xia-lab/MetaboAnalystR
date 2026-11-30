@@ -211,8 +211,6 @@ CalculateHyperScore <- function(mSetObj=NA, method="hyperg"){
     # the background universe, not the full library), the hypergeometric universe
     # here is q.size (the measured/ranked list size), not uniq.count (the full
     # library, which only classical hyperg/fisher above use).
-    perm.num <- 100;
-
     cut <- .ranked.list.hits(ora.vec.filtered, rank.score.map, mSetObj$dataSet$cmpd.rank.score.type,
                              mSetObj$paramSet$ranked.cutoff);
     if(!cut$ok){
@@ -234,17 +232,11 @@ CalculateHyperScore <- function(mSetObj=NA, method="hyperg"){
       obs.p[valid.inx] <- phyper(obs.hits[valid.inx]-1, measured.set.num[valid.inx], q.size-measured.set.num[valid.inx], sig.n, lower.tail=FALSE);
     }
 
-    perm.le.count <- rep(0L, length(current.mset));
-    for(b in seq_len(perm.num)){
-      perm.sig <- sample(ora.vec.filtered, size=sig.n, replace=FALSE);
-      perm.hits <- unlist(lapply(current.mset, function(x){length(intersect(x, perm.sig))}), use.names=FALSE);
-      perm.p <- rep(1, length(current.mset));
-      if(length(valid.inx) > 0){
-        perm.p[valid.inx] <- phyper(perm.hits[valid.inx]-1, measured.set.num[valid.inx], q.size-measured.set.num[valid.inx], sig.n, lower.tail=FALSE);
-      }
-      perm.le.count <- perm.le.count + as.integer(perm.p <= obs.p);
-    }
-    res.mat[,4] <- (perm.le.count + 1) / (perm.num + 1);
+    # The permutation p-value is the share of random draws of sig.n compounds from the list that hit the set at least as
+    # often, and the hit count of such a draw is hypergeometric: that share IS obs.p. It used to be estimated from 100
+    # permutations, which put a floor of 1/101 under every p-value: on the shipped ranked list the TCA cycle (exact p 9e-7)
+    # read 0.0099, and no set could pass FDR 0.05. The exact value is the limit of the permutations, with no noise and no floor.
+    res.mat[,4] <- obs.p;
 
     hit.num <- obs.hits;
     hits <- lapply(current.mset, function(x){intersect(x, sig.vec)});
@@ -258,7 +250,7 @@ CalculateHyperScore <- function(mSetObj=NA, method="hyperg"){
       else paste0("top `", format(round(cut$cutoff * 100, 2), trim = TRUE), "%`",
                   if(!is.null(rank.score.map)) " by |score| (largest change in either direction)" else " by list order"),
       "\n",
-      "- Permutations: `", perm.num, "`"
+      "- P-value: the chance that as many of the set are among the hits when the hits are drawn at random from your list (exact; what permuting the list estimates)"
     );
   } else if(method == "gsea_like"){
     # Preranked GSEA over the COMPLETE submitted list. Two input options, exactly

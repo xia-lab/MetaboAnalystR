@@ -152,14 +152,6 @@ CalculateOraScore <- function(mSetObj=NA, nodeImp, method){
       }
     }
 
-    perm.num <- 100
-    if(!is.null(mSetObj$paramSet$pathqea.mummi.perm.num)){
-      tmp.perm <- suppressWarnings(as.integer(mSetObj$paramSet$pathqea.mummi.perm.num))
-      if(!is.na(tmp.perm) && tmp.perm >= 10){
-        perm.num <- tmp.perm
-      }
-    }
-
     # The Top Hits setting (SetRankedListCutoff) wins; with none, the top fraction above
     # (the older pathqea.mummi.top.frac parameter, else 10%).
     cut <- .ranked.list.hits(ora.vec, rank.score.map, mSetObj$dataSet$cmpd.rank.score.type,
@@ -183,19 +175,10 @@ CalculateOraScore <- function(mSetObj=NA, nodeImp, method){
       obs.p[valid.inx] <- phyper(obs.hits[valid.inx]-1, measured.set.num[valid.inx], q.size-measured.set.num[valid.inx], sig.n, lower.tail=F)
     }
 
-    perm.le.count <- rep(0L, length(current.mset))
-    if(perm.num > 0){
-      for(b in seq_len(perm.num)){
-        perm.sig <- sample(ora.vec, size=sig.n, replace=FALSE)
-        perm.hits <- unlist(lapply(current.mset, function(x){length(intersect(x, perm.sig))}), use.names=FALSE)
-        perm.p <- rep(1, length(current.mset))
-        if(length(valid.inx) > 0){
-          perm.p[valid.inx] <- phyper(perm.hits[valid.inx]-1, measured.set.num[valid.inx], q.size-measured.set.num[valid.inx], sig.n, lower.tail=F)
-        }
-        perm.le.count <- perm.le.count + as.integer(perm.p <= obs.p)
-      }
-    }
-    res.mat[,4] <- (perm.le.count + 1) / (perm.num + 1)
+    # The permutation p-value is the share of random draws of sig.n compounds from the list that hit the pathway at least
+    # as often; the hit count of such a draw is hypergeometric, so that share IS obs.p. Estimated from 100 permutations it
+    # had a floor of 1/101 and no pathway could pass FDR 0.05; the exact value is their limit, with no noise and no floor.
+    res.mat[,4] <- obs.p
     hit.num <- obs.hits
     hits <- lapply(current.mset, function(x){intersect(x, sig.vec)})
     mSetObj$analSet$ranked.cutoff.used <- c(cut[c("by", "cutoff", "dir", "n.hits", "n.list", "hits")],
@@ -208,7 +191,7 @@ CalculateOraScore <- function(mSetObj=NA, nodeImp, method){
       else paste0("top `", format(round(cut$cutoff * 100, 2), trim = TRUE), "%`",
                   if(!is.null(rank.score.map)) " by |score| (largest change in either direction)" else " by list order"),
       "\n",
-      "- Permutations: `", perm.num, "`"
+      "- P-value: the chance that as many of the pathway are among the hits when the hits are drawn at random from your list (exact; what permuting the list estimates)"
     );
   } else if(method == "gsea_like"){
     # Preranked GSEA over the COMPLETE submitted list. Two input options, exactly
@@ -623,9 +606,6 @@ CalculateQeaScore <- function(mSetObj=NA, nodeImp, method, covariates=NA){
     top.frac <- 0.10
     tmp.frac <- suppressWarnings(as.numeric(mSetObj$paramSet$pathqea.mummi.top.frac))
     if(length(tmp.frac) == 1 && !is.na(tmp.frac) && tmp.frac > 0 && tmp.frac <= 1) top.frac <- tmp.frac
-    perm.num <- 100
-    tmp.perm <- suppressWarnings(as.integer(mSetObj$paramSet$pathqea.mummi.perm.num))
-    if(length(tmp.perm) == 1 && !is.na(tmp.perm) && tmp.perm >= 10) perm.num <- tmp.perm
 
     measured <- unique(unlist(hits, use.names = FALSE))
     pvals <- univ.p[measured]
@@ -639,31 +619,22 @@ CalculateQeaScore <- function(mSetObj=NA, nodeImp, method, covariates=NA){
     obs.hits <- vapply(hits, function(ids) length(intersect(ids, sig.ids)), FUN.VALUE = integer(1))
     obs.p <- stats::phyper(obs.hits - 1, set.sizes, M - set.sizes, sig.n, lower.tail = FALSE)
 
-    # reproducible permutations without disturbing the session's random stream
-    old.seed <- if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) get(".Random.seed", envir = globalenv()) else NULL
-    set.seed(20260410)
-    le.count <- integer(length(hits))
-    for(b in seq_len(perm.num)){
-      perm.sig <- sample(measured, size = sig.n, replace = FALSE)
-      perm.hits <- vapply(hits, function(ids) length(intersect(ids, perm.sig)), FUN.VALUE = integer(1))
-      perm.p <- stats::phyper(perm.hits - 1, set.sizes, M - set.sizes, sig.n, lower.tail = FALSE)
-      le.count <- le.count + as.integer(perm.p <= obs.p)
-    }
-    if (is.null(old.seed)) rm(".Random.seed", envir = globalenv()) else assign(".Random.seed", old.seed, envir = globalenv())
-    emp.p <- (le.count + 1) / (perm.num + 1)
+    # the share of random sets of sig.n measured compounds that do at least as well is obs.p itself (their hit count is
+    # hypergeometric); 100 permutations only estimated it, with a floor of 1/101 that no pathway could pass FDR 0.05 under
+    emp.p <- obs.p
     perm.warn <- .path.perm.coverage(M, "Globaltest or GlobalAncova")
 
     # same two columns as globaltest / GlobalAncova give: compounds tested in the pathway, then p
     qea.res <- cbind(set.sizes, emp.p)
     rownames(qea.res) <- names(hits)
-    mSetObj$analSet$qea.mummi <- list(top.frac = top.frac, perm.num = perm.num, n.measured = M, n.sig = sig.n,
+    mSetObj$analSet$qea.mummi <- list(top.frac = top.frac, n.measured = M, n.sig = sig.n,
                                       sig.hits = obs.hits, sig.ids = sig.ids)
     mSetObj$msgSet$rich.msg <- paste0(
       "The selected pathway enrichment analysis method is ```Mummichog``` (permutation-based).\n\n",
       "- Significant compounds: the top ```", round(top.frac * 100, 2), "%``` of the ", M,
       " measured compounds in these pathways by univariate p-value (", sig.n, " compounds)\n",
-      "- Pathway p-value: the share of ```", perm.num, "``` random sets of ", sig.n,
-      " measured compounds whose hypergeometric p-value is at least as small",
+      "- Pathway p-value: the chance that a random set of ", sig.n,
+      " measured compounds holds as many of the pathway (exact; what permuting the compounds estimates)",
       if (!is.null(cov.df)) paste0("\n- Covariates (", paste(colnames(cov.df), collapse = ", "),
                                    ") are NOT adjusted for: the permutation method ranks compounds by an unadjusted univariate p-value. ",
                                    "Use Globaltest or GlobalAncova to adjust for them.") else "",
