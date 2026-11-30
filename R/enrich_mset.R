@@ -66,6 +66,9 @@ SetCurrentMsetLib <- function(mSetObj=NA, libname, excludeNum=0){
         }
         mSetObj$analSet$msetlibname <- libname;
     }
+    # a set is known by its name everywhere after this (the result table, its hits, the figures), so a name the
+    # library repeats is made unique first
+    current.msetlib[, 2] <- .unique.mset.names(current.msetlib);
     # create a named list, use the ids for list names
     # https://github.com/xia-lab/MetaboAnalystR/issues/172
     ms.list <- iconv(current.msetlib[, 3], from = 'utf8', to = 'utf8');
@@ -99,6 +102,24 @@ SetCurrentMsetLib <- function(mSetObj=NA, libname, excludeNum=0){
   return(.set.mSet(mSetObj));
 }
 
+
+# The names of a metabolite-set library, each one unique. RaMP-DB holds the same pathway from several sources
+# ("Urea cycle" from Reactome, "Urea Cycle" from PathBank, with different members), and a name that occurs twice
+# made the result table and its hits disagree: a set's hits were looked up by name and came back as the other set's.
+# A name repeated (ignoring case) is followed by its source, and by its id as well when the source repeats too.
+.unique.mset.names <- function(lib){
+  nm <- as.character(lib[, 2]);
+  rep.inx <- function(x){ k <- tolower(trimws(x)); k %in% k[duplicated(k)] };
+  dup <- rep.inx(nm);
+  if(!any(dup)) return(nm);
+  ids <- as.character(lib[, 1]);
+  src <- if("source" %in% colnames(lib)) sub("^.*:", "", as.character(lib$source)) else NULL;
+  out <- nm;
+  out[dup] <- paste0(nm[dup], " (", if(is.null(src)) ids[dup] else src[dup], ")");
+  again <- dup & rep.inx(out);
+  if(any(again)) out[again] <- paste0(nm[again], " (", if(is.null(src)) ids[again] else paste(src[again], ids[again]), ")");
+  out;
+}
 
 #'Read user upload metabolite set library file
 #'@description Return two col csv file, first name, second cmpd list
