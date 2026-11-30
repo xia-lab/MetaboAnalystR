@@ -513,10 +513,7 @@ GetDRRes <- function(mSetObj=NA){
   
   res <- c(curv.num, bmd.num)
   
-  #update sig genes
-  dataSet$sig.mat <- dataSet$comp.res[which(rownames(dataSet$comp.res) %in% bmdcalc.res$id),];
-  mSetObj$dataSet <- dataSet;
-  .set.mSet(mSetObj);
+  # dataSet$sig.mat stays what the differential test found. The features with a benchmark dose are bmdcalc.res (FilterBMDResults).
   return(res)   
 }
 
