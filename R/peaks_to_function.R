@@ -1393,7 +1393,10 @@ PerformPSEA <- function(mSetObj=NA, lib, libVersion, minLib = 3, permNum = 100, 
     colnames(df.combo) <- c("Total_Size", "Hits", "Sig_Hits", "Mummichog_Pvals", "GSEA_Pvals", "Combined_Pvals")
     ord.inx <- order(df.combo[,6]);
     df.combo <- signif(as.matrix(df.combo[ord.inx, ]), 4);
-    fast.write.csv(df.combo, "mummicho_pathway_enrichment_integ.csv", row.names = TRUE)
+    # the combined table goes where the integrated analysis's table is read (mum_nm_csv), as the path without retention time writes it: it was written to a
+    # misspelled name, so the file read as the integrated result held the mummichog table its own pass had just written there
+    csv.nm <- if(!is.null(mSetObj$mum_nm_csv)) mSetObj$mum_nm_csv else "mummichog_pathway_enrichment_integ.csv";
+    fast.write.csv(df.combo, file = csv.nm, row.names = TRUE)
     mSetObj$integ.resmat <- df.combo
     
     ## transform ecpd to cpd for json files
