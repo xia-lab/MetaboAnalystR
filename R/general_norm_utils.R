@@ -725,6 +725,7 @@ UpdateData <- function(mSetObj = NA, order.group = FALSE) {
   ## ------------------------------------------------------------------
   data <- ov_qs_read("data_proc.qs")
   cls  <- mSetObj$dataSet$proc.cls
+  all.smp <- rownames(data)                                 # every sample before the edit, in the table's order
 
   feat.hit.inx <- colnames(data) %in% feature.nm.vec        # feature.nm.vec: to delete
   data <- CleanDataMatrix(data[, !feat.hit.inx, drop = FALSE])
@@ -776,6 +777,9 @@ UpdateData <- function(mSetObj = NA, order.group = FALSE) {
     }
     # here we should start from previous copy. not current copy
     meta <- mSetObj$dataSet$proc.meta.info;
+    ## A one-factor table's metadata (data.frame(Class = cls)) carries row numbers, not sample names: matched by name below, every
+    ## sample then lost its class (all NA) once a sample or a group was removed. Its rows are the table's samples, in the table's order.
+    if (!any(rownames(meta) %in% all.smp) && nrow(meta) == length(all.smp)) rownames(meta) <- all.smp
     ## keep only surviving rows, preserve order exactly as in data
     meta <- meta[intersect(rownames(meta), keep.smp), , drop = FALSE]
     meta <- meta[match(keep.smp, rownames(meta)), , drop = FALSE]
