@@ -3166,7 +3166,11 @@ PerformMirrorPlottingWeb <- function(mSetObj=NA,
   mz <- as.double(fl[1])
   rt <- as.double(fl[2])
   peak_mtx <- as.data.frame(peak_mtx)
+  # by position, as OptiLCMS::FormatMSnAnnotation names them for the table: an asari job keeps its matrix as mz, mz.1, rtmin, rtmax
+  colnames(peak_mtx)[1:4] <- c("mzmin", "mzmax", "rtmin", "rtmax")
   idx <- which((peak_mtx$mzmin-0.00005 <= mz) & (peak_mtx$mzmax+0.00005 >= mz) & (peak_mtx$rtmin-0.5 <= rt) & (peak_mtx$rtmax+0.5 >= rt))
+  # two spectra of one m/z can have overlapping windows; the label is its window's centre, so the nearest centre is the row's
+  if(length(idx) > 1) idx <- idx[which.min(abs((peak_mtx$rtmin[idx] + peak_mtx$rtmax[idx])/2 - rt))]
   ucmpds <- unique(DBAnnoteRes[[idx]][["InchiKeys"]])
   uidx <- vapply(ucmpds, function(x){
     which(DBAnnoteRes[[idx]][["InchiKeys"]] == x)[1]
