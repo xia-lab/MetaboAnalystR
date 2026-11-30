@@ -729,6 +729,8 @@ SetupMetaStats <- function(mSetObj, BHth){
     fc.mat[,i] <- de.res[,1];
     pval.mat[,i] <- de.res[,2];
   }
+  # the rows are the table's own: the direction agreement of each feature is found by its name
+  rownames(fc.mat) <- rownames(pval.mat) <- rownames(meta.mat);
   names(metastat.de) <- names(metastat.ind);
   
   # calculate gain/loss
