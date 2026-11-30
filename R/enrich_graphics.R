@@ -524,6 +524,16 @@ PlotEnrichDotPlot <- function(mSetObj=NA, enrichType = "ora", imgName, format="p
     lab[idx > 1] <- paste0(lab[idx > 1], " (", idx[idx > 1], ")")
     lab
   }
+
+  # A pathway analysis keys its result by the KEGG pathway ID (the row names of ora.mat and qea.mat, which the pathway
+  # viewer and its links look up); the figure names each pathway as the saved result table does (names(current.kegglib$path.ids)).
+  # An enrichment analysis keys its sets by name, and is left as it is.
+  .path_names <- function(x){
+    if(!exists("current.kegglib") || is.null(current.kegglib$path.ids)) return(x);
+    hit <- match(x, current.kegglib$path.ids);
+    x[!is.na(hit)] <- names(current.kegglib$path.ids)[hit[!is.na(hit)]];
+    x
+  }
   
   if(enrichType == "ora"){
     results <- mSetObj$analSet$ora.mat
@@ -532,7 +542,7 @@ PlotEnrichDotPlot <- function(mSetObj=NA, enrichType = "ora", imgName, format="p
       results <- results[1:topN,]
       my.cols <- my.cols[1:topN]
     }
-    orig_names <- rownames(results)
+    orig_names <- .path_names(rownames(results))
     disp_names <- .trunc_unique(orig_names, maxNameLen)
     df <- data.frame(
       Name  = factor(disp_names, levels = rev(disp_names)),
@@ -549,7 +559,7 @@ PlotEnrichDotPlot <- function(mSetObj=NA, enrichType = "ora", imgName, format="p
       results <- results[1:topN,]
       my.cols <- my.cols[1:topN]
     }
-    orig_names <- rownames(results)
+    orig_names <- .path_names(rownames(results))
     disp_names <- .trunc_unique(orig_names, maxNameLen)
     df <- data.frame(
       Name  = factor(disp_names, levels = rev(disp_names)),
