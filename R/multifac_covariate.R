@@ -847,6 +847,10 @@ CovariateScatter.Anal <- function(mSetObj,
   fileName <- "covariate_result.csv";
   my.ord.inx <- order(p.value, decreasing = FALSE);
   rest <- signif(rest[my.ord.inx,],5);
+  # the p-values follow the table into p-value order: the selections and the cut-off below are made by position on
+  # both, and topTable's order (by B or F) is not p-value order when features have different residual df
+  p.value <- p.value[my.ord.inx];
+  fdr.p <- fdr.p[my.ord.inx];
   fast.write.csv(rest,file=fileName);
   ov_qs_save(rest, file = "covariate_result.qs");
   
@@ -1038,6 +1042,10 @@ CombineFacScatter.Anal <- function(mSetObj,
   # sort and save a copy;
   my.ord.inx <- order(p.value, decreasing = FALSE);
   rest <- signif(rest[my.ord.inx,],5);
+  # the p-values follow the table into p-value order: the selections and the cut-off below are made by position on
+  # both, and topTable's order (by B or F) is not p-value order when features have different residual df
+  p.value <- p.value[my.ord.inx];
+  fdr.p <- fdr.p[my.ord.inx];
   fast.write.csv(rest,file= mSetObj$analSet$combineFac_filename);
   ov_qs_save(rest, file = "combine_factors_result.qs");
   
