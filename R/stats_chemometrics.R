@@ -1730,9 +1730,11 @@ DrawPLSBiplot <- function(pd, imgName, format="png", dpi=default.dpi, width=NA){
 .calculate.pls.vip <- function(plsr.res, compNum){
 
   pls <- plsr.res;
-  b <- c(pls$Yloadings)[1:compNum];
+  # the Y-variance each component explains, summed over the responses: Yloadings is responses x components, so with the class as one column
+  # per group (reg=FALSE) c(Yloadings)[1:compNum] read the first component's loadings of each group as the loadings of components 2, 3, ...
+  b2 <- colSums(matrix(pls$Yloadings, ncol = ncol(pls$scores))^2)[1:compNum];
   T <- pls$scores[,1:compNum, drop = FALSE]
-  SS <- b^2 * colSums(T^2)
+  SS <- b2 * colSums(T^2)
   W <- pls$loading.weights[,1:compNum, drop = FALSE]
   Wnorm2 <- colSums(W^2);
   SSW <- sweep(W^2, 2, SS / Wnorm2, "*")
