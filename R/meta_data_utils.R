@@ -706,7 +706,7 @@ SetupMetaStats <- function(mSetObj, BHth){
     
     # only choose the genes that are also meta sig genes from in
     # individual analysis for display
-    de.res  <- de.res[metade.genes,];
+    de.res  <- de.res[metade.genes, , drop=FALSE];
     fc.mat[,i] <- de.res[,1];
     pval.mat[,i] <- de.res[,2];
   }

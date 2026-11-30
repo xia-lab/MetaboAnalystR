@@ -303,11 +303,11 @@ if(!exists('metastat.meta')){
   
   # now keep only genes with at least on sig (in one study or meta analysis)
   inx <- union(listgd[[(nbstudies+1)]], listgd[[(nbstudies+2)]]);
-  pc.mat <- pc.mat[inx,];
+  pc.mat <- pc.mat[inx, , drop = FALSE];
   
   #sort
   ord.inx <- order(pc.mat[, "CombinedPval"], decreasing = F);
-  pc.mat<-signif(pc.mat[ord.inx,],5);
+  pc.mat<-signif(pc.mat[ord.inx, , drop = FALSE],5);
   sig.inx <- which(pc.mat[, "CombinedPval"]<=BHth);
   
   #meta.mat <<- pc.mat[sig.inx, ];
@@ -385,7 +385,7 @@ if(!exists('metastat.meta')){
   vote.any.inx <- vote.any > 0;
   
   # return results with at least one vote
-  vc.mat <- vc.mat[vote.any.inx, ];
+  vc.mat <- vc.mat[vote.any.inx, , drop = FALSE];
   
   #sort
   ord.inx <- order(abs(vc.mat[, "VoteCounts"]), decreasing = T);
