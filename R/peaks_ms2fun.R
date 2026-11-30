@@ -46,12 +46,11 @@
   }
 
   if(nrow(ref_cmpdlist) != length(ref_mzlist)){
-    cmpd_fix <- matrix("", nrow = length(ref_mzlist), ncol = ncol(ref_cmpdlist))
-    n_copy <- min(nrow(ref_cmpdlist), nrow(cmpd_fix))
-    if(n_copy > 0){
-      cmpd_fix[seq_len(n_copy), ] <- ref_cmpdlist[seq_len(n_copy), , drop = FALSE]
-    }
-    ref_cmpdlist <- cmpd_fix
+    # Without one compound row per peak there is no way to tell which compounds belong to which peak: taking them by
+    # position would constrain peaks with other peaks' compounds. The MS2 constraint is not applied.
+    print(paste0("The compound list (", nrow(ref_cmpdlist), " rows) does not match the ", length(ref_mzlist),
+                 " peaks one to one; MS2 compound IDs are not used to filter the peak matches."))
+    ref_cmpdlist <- matrix("", nrow = length(ref_mzlist), ncol = ncol(ref_cmpdlist))
   }
   
   print(paste0("Got ", length(ref_mzlist), " mass features."))

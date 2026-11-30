@@ -656,6 +656,9 @@ SanityCheckMummichogData <- function(mSetObj=NA){
   ndat <- as.data.frame(mSetObj$dataSet$mummi.orig, stringsAsFactors = FALSE);
   pos_inx <- mSetObj$dataSet$pos_inx
   ndat$pos_inx <- pos_inx
+  # The upload row of each peak goes with it through every filter, sort and de-duplication below, so that what else
+  # was uploaded per peak (the MS2 compound IDs) is taken for the peaks kept, in their final order.
+  ndat$.__row__ <- seq_len(nrow(ndat))
   
   pick_col <- function(df, candidates, fallback = NA_integer_, label = "column"){
     nms <- colnames(df)
@@ -906,6 +909,10 @@ SanityCheckMummichogData <- function(mSetObj=NA){
   }
   
   ref_cmpdlist <- mSetObj$dataSet$cmpd.orig;
+  # cmpd.orig has one row per uploaded peak, in upload order: keep the rows of the peaks retained above, in their order.
+  if(!is.null(ref_cmpdlist) && NROW(ref_cmpdlist) == NROW(mSetObj$dataSet$mummi.orig)){
+    ref_cmpdlist <- as.matrix(ref_cmpdlist)[ndat$.__row__, , drop = FALSE];
+  }
   if(!is.null(mSetObj[["paramSet"]][["ms2id.type"]])){
     
     if(mSetObj$paramSet$ms2id.type == "hmdb_ids"){
@@ -975,6 +982,7 @@ SanityCheckMummichogData <- function(mSetObj=NA){
   mSetObj$msgSet$check.msg <- c(mSetObj$msgSet$check.msg, read.msg, msg.vec);
   ndat$.__mz_num__ <- NULL
   ndat$.__rt_num__ <- NULL
+  ndat$.__row__ <- NULL
   mSetObj$dataSet$mummi.proc <- ndat;
   mSetObj$dataSet$expr_dic <- tscores;
   mSetObj$dataSet$ref_mzlist <- ref_mzlist;
