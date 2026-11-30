@@ -130,10 +130,12 @@ diag_density_disc <- wrap("densityDiag",
                           show.legend = FALSE) 
 
 # Continuous (for cls.type != "disc")
+# A continuous column has no groups to fill the density by (a fill mapped to the ranks is dropped, and the diagonal came out empty): one density of the
+# component, in a blue of the colour scale the points use.
 diag_density_cont <- wrap("densityDiag",
-                          mapping = aes(fill = pct.rank), # <-- MAP FILL TO CONTINUOUS PCT.RANK
                           alpha = 0.5,
                           colour = NA,
+                          fill = "#6BAED6",
                           show.legend = FALSE)
 
 if (cls.type == "disc") {
@@ -239,7 +241,6 @@ if (cls.type == "disc") {
         columnLabels = pclabels
       ) +
         scale_colour_gradientn(colours = blues20, name = meta) +
-        scale_fill_manual(values = blues20, name = meta)
         scale_shape_manual(values = uniq.pchs, name = metaShape) +
         guides(
           colour = guide_colourbar(order = 1,
