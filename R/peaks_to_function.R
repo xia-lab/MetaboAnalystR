@@ -3412,7 +3412,9 @@ json.res <- list(
   df.scores <- data.frame(id=names(total_cpds), scores=total_cpds)
   ag.scores <- aggregate(id ~ scores, data = df.scores, paste, collapse = "; ")
     
-  ag.sorted <- ag.scores[order(-ag.scores$scores),]
+  # order by |score|: .run_fgsea_inner() scores the pathway positions in rank.vec
+  # on the |score|-sorted vector, so the positions must come from that order (#381)
+  ag.sorted <- ag.scores[order(-abs(ag.scores$scores)),]
   row.names(ag.sorted) <- NULL
   
   dt.scores <- data.table::data.table(ag.sorted)
@@ -3516,7 +3518,9 @@ json.res <- list(
   df.scores <- data.frame(id=names(total_ecpds), scores=total_ecpds)
   ag.scores <- aggregate(id ~ scores, data = df.scores, paste, collapse = "; ")
   
-  ag.sorted <- ag.scores[order(-ag.scores$scores),]
+  # order by |score|: .run_fgsea_inner() scores the pathway positions in rank.vec
+  # on the |score|-sorted vector, so the positions must come from that order (#381)
+  ag.sorted <- ag.scores[order(-abs(ag.scores$scores)),]
   row.names(ag.sorted) <- NULL
   
   dt.scores <- data.table::data.table(ag.sorted)
