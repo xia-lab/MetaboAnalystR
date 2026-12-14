@@ -93,14 +93,20 @@ psea.heatmap.json <- function(mSetObj=NA, libOpt, libVersion, minLib, fileNm, fi
       orig.smpl.nms <- colnames(data);
       orig.gene.nms <- rownames(data);
 
+      gene.clustered <- TRUE;
       if(nrow(data) > 1){
-        # Gene clustering
-        gene.dist <- dist(data);
-        gene.ward.rk <- match(orig.gene.nms, orig.gene.nms[hclust(gene.dist, "ward.D")$order]);
-        gene.ave.rk <- match(orig.gene.nms, orig.gene.nms[hclust(gene.dist, "ave")$order]);
-        gene.single.rk <- match(orig.gene.nms, orig.gene.nms[hclust(gene.dist, "single")$order]);
-        gene.complete.rk <- match(orig.gene.nms, orig.gene.nms[hclust(gene.dist, "complete")$order]);
-        rm(gene.dist);
+        # Gene clustering: dist() is n^2 in memory, so above the cap the features are not
+        # clustered (they stay in p-value order) -- 150k peaks would need ~90 GB.
+        if(nrow(data) <= input_data$max.clust){
+          gene.dist <- dist(data);
+          gene.ward.rk <- match(orig.gene.nms, orig.gene.nms[hclust(gene.dist, "ward.D")$order]);
+          gene.ave.rk <- match(orig.gene.nms, orig.gene.nms[hclust(gene.dist, "ave")$order]);
+          gene.single.rk <- match(orig.gene.nms, orig.gene.nms[hclust(gene.dist, "single")$order]);
+          gene.complete.rk <- match(orig.gene.nms, orig.gene.nms[hclust(gene.dist, "complete")$order]);
+          rm(gene.dist);
+        } else {
+          gene.clustered <- FALSE;
+        }
 
         # Sample clustering
         smpl.dist <- dist(t(data));
@@ -117,10 +123,16 @@ psea.heatmap.json <- function(mSetObj=NA, libOpt, libVersion, minLib, fileNm, fi
       # transform to 30 breaks
       binned <- apply(data, 1, function(x){ as.numeric(cut(x, breaks=30)) });
 
+      gene.cluster <- if(gene.clustered){
+        list(ward = gene.ward.rk, average = gene.ave.rk,
+             single = gene.single.rk, complete = gene.complete.rk,
+             pval = stat.pvals, stat = t.stat)
+      } else {
+        list(pval = stat.pvals, stat = t.stat)
+      }
       list(
-        gene.cluster = list(ward = gene.ward.rk, average = gene.ave.rk,
-                            single = gene.single.rk, complete = gene.complete.rk,
-                            pval = stat.pvals, stat = t.stat),
+        gene.cluster = gene.cluster,
+        gene.clustered = gene.clustered,
         sample.cluster = list(ward = smpl.ward.rk, average = smpl.ave.rk,
                               single = smpl.single.rk, complete = smpl.complete.rk),
         binned = binned,
@@ -128,13 +140,18 @@ psea.heatmap.json <- function(mSetObj=NA, libOpt, libVersion, minLib, fileNm, fi
         orig.smpl.nms = orig.smpl.nms
       )
     },
-    input_data = list(data = data, stat.pvals = stat.pvals, t.stat = t.stat),
+    input_data = list(data = data, stat.pvals = stat.pvals, t.stat = t.stat,
+                      max.clust = .heatmap.max.clust.features),
     packages = c("stats"),
     timeout = 120,
     output_type = "qs"
   )
 
   # Unpack subprocess results
+  if(is.null(hm.result$gene.cluster)){
+    AddErrMsg(paste("Heatmap computation failed:", hm.result$message));
+    return(0);
+  }
   gene.cluster <- hm.result$gene.cluster
   sample.cluster <- hm.result$sample.cluster
   orig.gene.nms <- hm.result$orig.gene.nms
@@ -175,6 +192,10 @@ psea.heatmap.json <- function(mSetObj=NA, libOpt, libVersion, minLib, fileNm, fi
     data = hm.result$binned,
     org = org
   );
+  if(!isTRUE(hm.result$gene.clustered)){
+    json.res$gene.cluster.note <- .heatmap.clust.note(length(orig.gene.nms));
+    AddMsg(json.res$gene.cluster.note);
+  }
 
   mSetObj$dataSet$hm_peak_names = gene.id
   mSetObj$dataSet$gene.cluster = gene.cluster

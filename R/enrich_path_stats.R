@@ -1298,15 +1298,16 @@ ComputePathHeatmapTable <- function(mSetObj=NA, libOpt, fileNm){
 
   t.stat = t.stat[rankPval]
   
-  # now pearson and euclidean will be the same after scaleing
-  dat.dist <- dist(dat); 
-  
   orig.smpl.nms <- colnames(dat);
   orig.gene.nms <- rownames(dat);
   
   # do clustering and save cluster info
   # convert order to rank (score that can used to sort) 
+  # (pearson and euclidean are the same after scaling)
+  # Above the cap the features are not clustered (dist() is n^2 in memory); see .heatmap.max.clust.features.
+  gene.clustered <- nrow(dat) <= .heatmap.max.clust.features;
   if(nrow(dat)> 1){
+   if(gene.clustered){
     dat.dist <- dist(dat);
     gene.ward.ord <- hclust(dat.dist, "ward.D")$order;
     gene.ward.rk <- match(orig.gene.nms, orig.gene.nms[gene.ward.ord]);
@@ -1316,6 +1317,7 @@ ComputePathHeatmapTable <- function(mSetObj=NA, libOpt, fileNm){
     gene.single.rk <- match(orig.gene.nms, orig.gene.nms[gene.single.ord]);
     gene.complete.ord <- hclust(dat.dist, "complete")$order;
     gene.complete.rk <- match(orig.gene.nms, orig.gene.nms[gene.complete.ord]);
+   }
     
     dat.dist <- dist(t(dat));
     smpl.ward.ord <- hclust(dat.dist, "ward.D")$order;
@@ -1333,14 +1335,18 @@ ComputePathHeatmapTable <- function(mSetObj=NA, libOpt, fileNm){
     smpl.ward.rk <- smpl.ave.rk <- smpl.single.rk <- smpl.complete.rk <- 1:ncol(dat);
   }
   
-  gene.cluster <- list(
-    ward = gene.ward.rk,
-    average = gene.ave.rk,
-    single = gene.single.rk,
-    complete = gene.complete.rk,
-    pval = stat.pvals,
-    stat = t.stat
-  );
+  if(gene.clustered){
+    gene.cluster <- list(
+      ward = gene.ward.rk,
+      average = gene.ave.rk,
+      single = gene.single.rk,
+      complete = gene.complete.rk,
+      pval = stat.pvals,
+      stat = t.stat
+    );
+  } else {
+    gene.cluster <- list(pval = stat.pvals, stat = t.stat);
+  }
   
   sample.cluster <- list(
     ward = smpl.ward.rk,
@@ -1395,6 +1401,10 @@ ComputePathHeatmapTable <- function(mSetObj=NA, libOpt, fileNm){
     data = res,
     org = org
   );
+  if(!gene.clustered){
+    json.res$gene.cluster.note <- .heatmap.clust.note(length(orig.gene.nms));
+    AddMsg(json.res$gene.cluster.note);
+  }
   
   mSetObj$dataSet$hm_peak_names = gene.id
   mSetObj$dataSet$gene.cluster = gene.cluster
@@ -1432,9 +1442,6 @@ ComputePathHeatmapList <- function(mSetObj=NA, libOpt, fileNm){
   
   # scale each gene 
   dat <- dataSet$prot.mat
-  
-  # now pearson and euclidean will be the same after scaleing
-  dat.dist <- dist(dat); 
   
   orig.smpl.nms <- colnames(dat);
   orig.gene.nms <- rownames(dat);

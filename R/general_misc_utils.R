@@ -234,6 +234,17 @@ run_func_via_microservice <- function(func, args = list(), timeout_sec = 60) {
 }
 
 
+# Interactive heatmaps show every feature, but feature clustering is skipped above this many
+# features: dist() needs n^2/2 doubles (10k features ~0.4 GB and ~10 s for the four methods;
+# 150k peaks ~90 GB). Samples are always clustered.
+.heatmap.max.clust.features <- 10000
+
+.heatmap.clust.note <- function(n){
+  paste0("Features were not clustered: the heatmap has ", format(n, big.mark = ","),
+         " features and clustering is limited to ", format(.heatmap.max.clust.features, big.mark = ","),
+         ". Features are shown in p-value order; samples are clustered.")
+}
+
 SetScatterOptions <- function(scaleMode="independent", confLevel=0.95, confMethod="chisq") {
   scatter.opts <<- list(
     scaleMode = scaleMode,
