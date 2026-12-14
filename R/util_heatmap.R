@@ -12,7 +12,8 @@ psea.heatmap.json <- function(mSetObj=NA, libOpt, libVersion, minLib, fileNm, fi
   if (!is.null(mSetObj$analSet$tt) && !is.null(mSetObj$analSet$tt$p.value)) {
     pvals <- mSetObj$analSet$tt$p.value[sig.ids]
     tscores <- mSetObj$analSet$tt$t.score[sig.ids]
-    res <- data.frame(p.value = pvals, t.score = tscores, row.names = sig.ids)
+    # the columns of PerformFastUnivTests, in its order: the statistic is read as column 1 and the p-value as column 2 below
+    res <- data.frame(statistic = tscores, p.value = pvals, row.names = sig.ids)
     message("Heatmap: reusing existing stat results")
   } else {
     res <- PerformFastUnivTests(mSetObj$dataSet$norm, mSetObj$dataSet$cls);
