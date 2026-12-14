@@ -191,7 +191,7 @@ run_func_via_microservice <- function(func, args = list(), timeout_sec = 60) {
   # caller never breaks. `func` is a self-contained closure that exchanges data via ov_qs_* bridge
   # files, so the child only needs those helpers defined; the result travels back through the files.
   if (requireNamespace("callr", quietly = TRUE)) {
-    child_failed <- FALSE
+    child_failed <- FALSE; timed_out <- FALSE
     res <- tryCatch(
       callr::r(
         func = function(func, args) {
@@ -207,9 +207,24 @@ run_func_via_microservice <- function(func, args = list(), timeout_sec = 60) {
           assign("ov_qs_read", ov_qs_read, globalenv()); assign("ov_qs_save", ov_qs_save, globalenv()); assign("ov_qs_exists", ov_qs_exists, globalenv())
           do.call(func, args)
         },
-        args = list(func = func, args = args), timeout = timeout_sec, show = FALSE
+        # supervise = TRUE: a processx supervisor kills the child if this R process dies. The
+        # timeout below is enforced by this (parent) process, so when the session's Rserve child
+        # is killed (kill -9 on session end), an unsupervised child is orphaned and runs with no
+        # limit (two such orphans reached ~98 GB each on the production server).
+        args = list(func = func, args = args), timeout = timeout_sec, show = FALSE, supervise = TRUE
       ),
-      error = function(e) { message("[rc_microservice] child failed (", conditionMessage(e), "); running in-process"); child_failed <<- TRUE; NULL })
+      error = function(e) {
+        # A timed-out job is not re-run in-process: setTimeLimit cannot interrupt C code
+        # (dist, hclust, ...), so the same unbounded work would land in the Rserve worker.
+        # Callers read results from the bridge files, so a missing output file signals failure.
+        if (inherits(e, "callr_timeout_error")) {
+          message("[rc_microservice] child timed out after ", timeout_sec, " s; not re-running in-process")
+          timed_out <<- TRUE
+        } else {
+          message("[rc_microservice] child failed (", conditionMessage(e), "); running in-process")
+        }
+        child_failed <<- TRUE; NULL })
+    if (timed_out) return(invisible(NULL))
     if (!child_failed) return(res)
   }
   # Fallback: run in-process (correct result; no separate-process memory reclaim).
