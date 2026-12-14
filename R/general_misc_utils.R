@@ -239,10 +239,10 @@ run_func_via_microservice <- function(func, args = list(), timeout_sec = 60) {
 # 150k peaks ~90 GB). Samples are always clustered.
 .heatmap.max.clust.features <- 10000
 
-.heatmap.clust.note <- function(n){
+.heatmap.clust.note <- function(n, order.txt = "in p-value order"){
   paste0("Features were not clustered: the heatmap has ", format(n, big.mark = ","),
          " features and clustering is limited to ", format(.heatmap.max.clust.features, big.mark = ","),
-         ". Features are shown in p-value order; samples are clustered.")
+         ". Features are shown ", order.txt, "; samples are clustered.")
 }
 
 SetScatterOptions <- function(scaleMode="independent", confLevel=0.95, confMethod="chisq") {

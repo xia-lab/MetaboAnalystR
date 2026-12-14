@@ -73,9 +73,6 @@ my.list.heatmap <- function(mSetObj=NA, libOpt, libVersion, minLib, fileNm, filt
   # scale each gene 
   dat <- data
   
-  # now pearson and euclidean will be the same after scaleing
-  dat.dist <- dist(dat); 
-  
   orig.smpl.nms <- colnames(dat);
   orig.gene.nms <- rownames(dat);
   
@@ -133,7 +130,11 @@ my.list.heatmap <- function(mSetObj=NA, libOpt, libVersion, minLib, fileNm, filt
     res_list[[i]] <- unname(res[i,])
   }
   
+  # Above the cap the features are not clustered (dist() is n^2 in memory; a peak list can
+  # hold tens of thousands of peaks); see .heatmap.max.clust.features.
+  gene.clustered <- nrow(dat) <= .heatmap.max.clust.features;
   if(nrow(dat)> 1){
+   if(gene.clustered){
     dat.dist <- dist(dat);
     gene.ward.ord <- hclust(dat.dist, "ward.D")$order;
     gene.ward.rk <- match(orig.gene.nms, orig.gene.nms[gene.ward.ord]);
@@ -143,6 +144,7 @@ my.list.heatmap <- function(mSetObj=NA, libOpt, libVersion, minLib, fileNm, filt
     gene.single.rk <- match(orig.gene.nms, orig.gene.nms[gene.single.ord]);
     gene.complete.ord <- hclust(dat.dist, "complete")$order;
     gene.complete.rk <- match(orig.gene.nms, orig.gene.nms[gene.complete.ord]);
+   }
     
     dat.dist <- dist(t(dat));
     smpl.ward.ord <- hclust(dat.dist, "ward.D")$order;
@@ -162,15 +164,20 @@ my.list.heatmap <- function(mSetObj=NA, libOpt, libVersion, minLib, fileNm, filt
     smpl.ward.rk <- smpl.ave.rk <- smpl.single.rk <- smpl.complete.rk <- 1:ncol(dat);
   }
   
-  gene.cluster <- list(
-    ward = gene.ward.rk,
-    average = gene.ave.rk,
-    single = gene.single.rk,
-    complete = gene.complete.rk,
-    pval = stat.pvals
-  );
+  if(gene.clustered){
+    gene.cluster <- list(
+      ward = gene.ward.rk,
+      average = gene.ave.rk,
+      single = gene.single.rk,
+      complete = gene.complete.rk,
+      pval = stat.pvals
+    );
+  } else {
+    gene.cluster <- list(pval = stat.pvals);
+  }
   
-  if(t.stat != 0){
+  # t.stat is 0 when the list has no t.score column, else one value per feature
+  if(!identical(t.stat, 0)){
     gene.cluster[["stat"]] = t.stat;
   }
   
@@ -209,6 +216,11 @@ my.list.heatmap <- function(mSetObj=NA, libOpt, libVersion, minLib, fileNm, filt
     data = res_list,
     expval = expval
   );
+  if(!gene.clustered){
+    json.res$gene.cluster.note <- .heatmap.clust.note(length(orig.gene.nms),
+                                    "in the order of the list (they can be sorted by p-value)");
+    AddMsg(json.res$gene.cluster.note);
+  }
   .set.mSet(mSetObj);
   json.mat <- rjson::toJSON(json.res);
   sink(fileNm);
