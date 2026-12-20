@@ -243,6 +243,14 @@ PlotConcRange<-function(mSetObj=NA, nm, format="png", dpi=default.dpi, width=NA)
 #'License: MIT
 #'@export
 
+# The normalized enrichment score of each set of the current result, when that result is a GSEA (gsea_like) one: the NES the
+# analysis stored for exactly these sets, else NULL (an over-representation result, or a score of another result).
+.ora.nes <- function(mSetObj){
+  v <- mSetObj$analSet$ora.nes; m <- mSetObj$analSet$ora.mat;
+  if(is.null(v) || is.null(m) || length(v) != nrow(m) || !setequal(names(v), rownames(m))) return(NULL);
+  v
+}
+
 PlotORA <- function(mSetObj=NA, imgName, imgOpt, format="png", dpi=default.dpi, width=NA, topN = 25){
 
   mSetObj <- .get.mSet(mSetObj);
@@ -269,6 +277,9 @@ PlotORA <- function(mSetObj=NA, imgName, imgOpt, format="png", dpi=default.dpi, 
   }
   
   folds.plot <- res.mat.plot[,3]/res.mat.plot[,2];
+  # A GSEA result has no expected count: its bars are each set's normalized enrichment score
+  nes <- .ora.nes(mSetObj);
+  if(!is.null(nes)) folds.plot <- as.numeric(nes[rownames(res.mat.plot)]);
   # Rename to human readable names ONLY for the barplot
   names(folds.plot) <- GetShortNames(rownames(res.mat.plot));
   pvals.plot <- res.mat.plot[,4];
@@ -281,7 +292,7 @@ PlotORA <- function(mSetObj=NA, imgName, imgOpt, format="png", dpi=default.dpi, 
   mSetObj$imgSet$current.img <- imgName;
   
   # The plot data is what DrawMSEAOverview reads: the enrichment ratio and p-value of the top sets (short names).
-  pd <- list(folds = folds.plot, pvals = pvals.plot);
+  pd <- list(folds = folds.plot, pvals = pvals.plot, nes = !is.null(nes));
   DrawMSEAOverview(pd, img.base, format, dpi, width);
   .ov_plot_data(imgName, pd, "DrawMSEAOverview", list(imgName = img.base, format = format, dpi = dpi, width = width));
   
@@ -309,7 +320,8 @@ DrawMSEAOverview <- function(pd, imgName, format="png", dpi=default.dpi, width=N
   Cairo::Cairo(file = imgName, unit="in", dpi=dpi, width=w, height=h, type=format, bg="white");
   
   # Use the TopN / Renamed data for the barplot
-  PlotMSEA.Overview(pd$folds, pd$pvals);
+  # a GSEA result: the bars are NES, from zero to either side
+  PlotMSEA.Overview(pd$folds, pd$pvals, xlab=if(isTRUE(pd$nes)) "Normalized enrichment score (NES)" else "Enrichment Ratio");
   dev.off();
   return(invisible(NULL));
 }
@@ -462,7 +474,7 @@ PlotQEA.Overview <-function(mSetObj=NA, imgName, imgOpt, format="png", dpi=defau
 #'License: MIT
 #'@export
 #'
-PlotMSEA.Overview <- function(folds, pvals){
+PlotMSEA.Overview <- function(folds, pvals, xlab="Enrichment Ratio"){
   
   # due to space limitation, plot top 50 if more than 50 were given
   title <- "Enrichment Overview";
@@ -477,7 +489,7 @@ PlotMSEA.Overview <- function(folds, pvals){
   # FIX: Changed space=c(0.5, 0.5) to space=0.5 to fix warning 
   # "longer object length is not a multiple of shorter object length"
   barplot(rev(folds), horiz=T, col=rev(ht.col),
-          xlab="Enrichment Ratio", las=1, cex.name=0.75, space=0.5,
+          xlab=xlab, las=1, cex.name=0.75, space=0.5,
           main= title);
   
   minP <- min(pvals);
@@ -551,6 +563,13 @@ PlotEnrichDotPlot <- function(mSetObj=NA, enrichType = "ora", imgName, format="p
       folds = results[,3]/results[,2],
       stringsAsFactors = FALSE
     )
+    # A GSEA result: each set at its normalized enrichment score, sized by its compounds in the list
+    nes <- .ora.nes(mSetObj);
+    if(!is.null(nes)){
+      df$nes <- as.numeric(nes[rownames(results)]);
+      df$folds <- results[,3];
+      gsea <- TRUE;
+    }
     
   } else if(enrichType == "qea"){
     results <- mSetObj$analSet$qea.mat
@@ -574,7 +593,7 @@ PlotEnrichDotPlot <- function(mSetObj=NA, enrichType = "ora", imgName, format="p
   imgName <- paste(imgName, "dpi", dpi, ".", format, sep = "")
   
   # The plot data is what DrawEnrichDotPlot reads: each set's name, p-value and enrichment ratio, and the two ends of the colour scale.
-  pd <- list(df = df, col.lo = my.cols[1], col.hi = my.cols[length(my.cols)]);
+  pd <- list(df = df, col.lo = my.cols[1], col.hi = my.cols[length(my.cols)], gsea = exists("gsea", inherits = FALSE));
   DrawEnrichDotPlot(pd, img.base, format, dpi, width);
   .ov_plot_data(imgName, pd, "DrawEnrichDotPlot", list(imgName = img.base, format = format, dpi = dpi, width = width));
   
@@ -585,6 +604,38 @@ PlotEnrichDotPlot <- function(mSetObj=NA, enrichType = "ora", imgName, format="p
   }
   mSetObj$imgSet$current.img <- imgName
   return(.set.mSet(mSetObj))
+}
+
+# A GSEA result's dot plot: each set at its normalized enrichment score (positive: gathered at the top of the ranked list, negative: at its
+# bottom), sized by its compounds in the list, coloured by p-value; grey when it does not pass FDR 0.05.
+.draw.gsea.dot <- function(pd, imgName, dpi, w, h){
+  df <- pd$df; my.cols <- c(pd$col.lo, pd$col.hi);
+  df$Name <- factor(as.character(df$Name), levels = as.character(df$Name)[order(df$nes)]);
+  fdr <- if(is.null(df$fdr)) rep(NA_real_, nrow(df)) else suppressWarnings(as.numeric(df$fdr));
+  known <- any(is.finite(fdr));
+  df$pass <- if(known) is.finite(fdr) & fdr <= 0.05 else TRUE;
+  n.pass <- sum(df$pass);
+  subt <- if(!known) "Raw p-values (not adjusted for testing many sets)"
+          else if(n.pass == 0) "None of these sets passes FDR 0.05 (grey: not significant after correction)"
+          else if(n.pass == nrow(df)) "All of these sets pass FDR 0.05"
+          else paste0(n.pass, " of these ", nrow(df), " sets ", if(n.pass == 1) "passes" else "pass", " FDR 0.05; grey: not significant after correction");
+  sig <- df[df$pass, , drop = FALSE]; ns <- df[!df$pass, , drop = FALSE];
+  p <- ggplot(df, aes(x = nes, y = Name)) +
+    geom_vline(xintercept = 0, colour = "grey45") +
+    (if(nrow(sig) > 0) geom_point(data = sig, aes(size = folds, color = rawp))) +
+    (if(nrow(ns) > 0) geom_point(data = ns, aes(size = folds), color = "grey70")) +
+    scale_size_continuous(range = c(2, 8)) +
+    scale_y_discrete(limits = levels(df$Name)) +
+    scale_colour_gradient(limits = c(0, max(df$rawp, na.rm = TRUE)), low = my.cols[1], high = my.cols[length(my.cols)]) +
+    theme_bw(base_size = 14) +
+    ylab(NULL) + xlab("Normalized enrichment score (NES)") +
+    ggtitle("Rank-Based Enrichment of Metabolite Sets (Top 25)", subtitle = subt) +
+    theme(legend.text = element_text(size = 13), legend.title = element_text(size = 14),
+          axis.text.y = element_text(colour = ifelse(df$pass[match(levels(df$Name), as.character(df$Name))], "black", "grey55")));
+  p$labels$colour <- "P-value";
+  p$labels$size   <- "Compounds in the list";
+  ggsave(p, filename = imgName, dpi = dpi, width = w, height = h);
+  return(invisible(NULL));
 }
 
 # Draws the enrichment dot plot from its plot data alone (pd: df (Name, rawp, logp, folds), col.lo, col.hi).
@@ -601,6 +652,7 @@ DrawEnrichDotPlot <- function(pd, imgName, format="png", dpi=default.dpi, width=
   } else {
     h <- w <- width
   }
+  if(isTRUE(pd$gsea)) return(.draw.gsea.dot(pd, imgName, dpi, w, h));
   
   p <- ggplot(df, aes(x = logp, y = Name)) +
     geom_point(aes(size = folds, color = rawp)) +
