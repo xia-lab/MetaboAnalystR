@@ -323,6 +323,8 @@ CalculateHyperScore <- function(mSetObj=NA, method="hyperg"){
     fgsea.res <- as.data.frame(fgsea.res);
     rownames(fgsea.res) <- fgsea.res$pathway;
     fgsea.res <- fgsea.res[names(current.mset), , drop=FALSE];
+    # the normalized enrichment score of each set, kept beside the result: the ratio of hits to expected is not a GSEA quantity
+    gsea.nes <- stats::setNames(as.numeric(fgsea.res$NES), names(current.mset));
 
     res.mat[,4] <- fgsea.res$pval;
     mSetObj$msgSet$rich.msg <- paste0(
@@ -344,6 +346,7 @@ CalculateHyperScore <- function(mSetObj=NA, method="hyperg"){
   ord.inx <- order(res.mat[,4]);
   mSetObj$analSet$ora.mat <- signif(res.mat[ord.inx, , drop=FALSE], 3);
   mSetObj$analSet$ora.hits <- hits;
+  mSetObj$analSet$ora.nes <- if(method == "gsea_like") gsea.nes[rownames(res.mat)] else NULL;
 
   fast.write.csv(mSetObj$analSet$ora.mat, file="msea_ora_result.csv");
   ExportResultMatArrow(mSetObj$analSet$ora.mat, "ora_result");

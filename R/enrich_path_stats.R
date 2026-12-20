@@ -298,6 +298,8 @@ CalculateOraScore <- function(mSetObj=NA, nodeImp, method){
 
     res.mat[,3] <- matched.size;
     res.mat[,4] <- fgsea.res$pval;
+    # the normalized enrichment score of each pathway, kept beside the result: the ratio of hits to expected is not a GSEA quantity
+    gsea.nes <- stats::setNames(as.numeric(fgsea.res$NES), gd.sets);
     hit.num <- matched.size;
     mSetObj$msgSet$rich.msg <- paste0(
       "The selected over-representation analysis method is `GSEA (preranked)`.\n\n",
@@ -333,6 +335,7 @@ CalculateOraScore <- function(mSetObj=NA, nodeImp, method){
 
   mSetObj$analSet$ora.mat <- signif(res.mat,5);
   mSetObj$analSet$ora.hits <- hits;
+  mSetObj$analSet$ora.nes <- if(method == "gsea_like") gsea.nes[rownames(res.mat)] else NULL;
   mSetObj$analSet$node.imp <- nodeImp;
 
   save.mat <- mSetObj$analSet$ora.mat;
