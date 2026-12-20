@@ -2101,13 +2101,16 @@ generateAsariPeakList <-  function(userPath) {
   })
   
   all_cmpds <- ftab_annotation$matched_DB_shorts
+  # "(id$name;id$name), (id$name)": only the list's own brackets come off. A name keeps its: "PC(14:0/22:5)" had become
+  # "PC14:0/22:5", and "(R)-Byakangelicin" "R-Byakangelicin"
+  .outer_brackets_off <- function(v) { v[1L] <- sub("^\\(", "", v[1L]); n <- length(v); v[n] <- sub("\\)$", "", v[n]); v }
   all_cmpd <- sapply(all_cmpds, function(x){
     if(is.na(x)){return("")}
     res <- strsplit(x, "\\), \\(")
     if(length(res[[1]]) == 0){
       return("")
     } else {
-      res <- gsub("\\(|\\)", "", res[[1]])
+      res <- .outer_brackets_off(res[[1]])
       res2 <- lapply(res, FUN = function(y){
         w <- strsplit(y, ";")[[1]]
         strsplit(w, "\\$")
@@ -2139,7 +2142,7 @@ generateAsariPeakList <-  function(userPath) {
     if(length(res[[1]]) == 0){
       return("")
     } else {
-      res <- gsub("\\(|\\)", "", res[[1]])
+      res <- .outer_brackets_off(res[[1]])
       res2 <- lapply(res, FUN = function(y){
         w <- strsplit(y, ";")[[1]]
         strsplit(w, "\\$")
@@ -2151,7 +2154,7 @@ generateAsariPeakList <-  function(userPath) {
         } else {
           res2x <- vector(mode = "character", length = length(nn))
           for(kk in 1:length(nn)){
-            res2x[kk] <- nn[[kk]][2]
+            res2x[kk] <- nn[[kk]][1]
           }
           return(paste0(res2x, collapse = "; "))
         }
@@ -2193,7 +2196,7 @@ generateAsariPeakList <-  function(userPath) {
     if(length(resx[[1]]) == 0){
       
     } else {
-      resx <- gsub("\\(|\\)", "", resx[[1]])
+      resx <- .outer_brackets_off(resx[[1]])
       res2cmpd <- lapply(resx, FUN = function(y){
         w <- strsplit(y, ";")[[1]]
         strsplit(w, "\\$")
@@ -2220,7 +2223,7 @@ generateAsariPeakList <-  function(userPath) {
     if(length(resy[[1]]) == 0){
       
     } else {
-      resy <- gsub("\\(|\\)", "", resy[[1]])
+      resy <- .outer_brackets_off(resy[[1]])
       res2hmdb <- lapply(resy, FUN = function(y){
         w <- strsplit(y, ";")[[1]]
         strsplit(w, "\\$")
